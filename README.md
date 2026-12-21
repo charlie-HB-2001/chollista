@@ -63,4 +63,4 @@ Ver [`docs/enlaces.md`](docs/enlaces.md).
 
 ## Publicar
 
-La opción más directa es Vercel: importa el repositorio, define las variables de entorno y despliega. Después, conecta tu dominio y da de alta el sitemap en Google Search Console.
+La opción más directa es Vercel: importa el repositorio y despliega. No hace falta ninguna variable para empezar: la web usa el dominio `*.vercel.app` que asigna Vercel. Cuando conectes tu dominio, define `NEXT_PUBLIC_SITE_URL`. Después, conecta tu dominio y da de alta el sitemap en Google Search Console.
