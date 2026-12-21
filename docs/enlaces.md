@@ -4,7 +4,7 @@ Revisión: 20 de diciembre de 2026.
 
 **Método.** Cada ASIN se obtuvo resolviendo el enlace corto original (amzlink.to) de la fuente hasta su ficha de `amazon.es/dp/ASIN`. Se guarda solo el ASIN y la web construye la URL limpia `https://www.amazon.es/dp/ASIN`, sin etiquetas de afiliado de terceros.
 
-**Estados.** `resolved` = el ASIN procede del enlace original y apunta a amazon.es; falta abrir la ficha y confirmar el título a ojo (desde este entorno no se puede acceder a amazon.es). `verified` = título confirmado. `pending_review` = sin enlace.
+**Estados.** `resolved` = el ASIN procede del enlace original y apunta a amazon.es; falta abrir la ficha y confirmar el título a ojo (amazon.es devuelve una página de control antibots a las peticiones automáticas, así que hay que hacerlo en un navegador). `verified` = título confirmado. `pending_review` = sin enlace.
 
 Para marcar un producto como comprobado, cambia `linkStatus` a `"verified"` en `src/data/products.ts`.
 
@@ -53,11 +53,10 @@ Para marcar un producto como comprobado, cambia `linkStatus` a `"verified"` en `
 | Play-Doh pack de 24 botes | Play-Doh | ninos-familia | B0797GCR6W | https://www.amazon.es/dp/B0797GCR6W | resolved |
 | Cookeez Makery Pancake Treatz | Cookeez Makery | ninos-familia | B0CPMDPPTT | https://www.amazon.es/dp/B0CPMDPPTT | resolved |
 | Quickstop Family | — | ninos-familia | B0F33P8VJ6 | https://www.amazon.es/dp/B0F33P8VJ6 | resolved |
-| Monito interactivo Mango | Little Live Pets | ninos-familia | — | — | pending_review |
+| Monito interactivo Mango | Little Live Pets | ninos-familia | B0CPMDY8GL | https://www.amazon.es/dp/B0CPMDY8GL | resolved |
 | Crema facial con colágeno | MIZON | belleza | B07TXV26WD | https://www.amazon.es/dp/B07TXV26WD | resolved |
 
 ## Pendiente
 
-- **Little Live Pets — Monito interactivo Mango** (Chollos): el enlace corto original no redirige a una ficha de amazon.es; falta identificar el ASIN exacto. Se muestra con el botón «Enlace pendiente de revisión».
 - Todos los `resolved`: abrir cada enlace y confirmar que el título coincide (especialmente los genéricos: arrancador de baterías, calefactor cerámico, cepillos para juntas, Quickstop Family).
 - Precios, descuentos y valoraciones de los tres chollos: proceden de Chollos.docx (14 y 20 de diciembre de 2026) y no están verificados. La web los muestra como «precio de referencia» y no muestra las valoraciones.

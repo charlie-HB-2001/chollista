@@ -5,45 +5,38 @@ import type { Product } from "@/lib/types";
 export function AmazonButton({
   product,
   label = "Ver en Amazon",
-  variant = "solid",
+  size = "md",
   className = "",
 }: {
   product: Product;
   label?: string;
-  variant?: "solid" | "outline";
+  size?: "sm" | "md";
   className?: string;
 }) {
   const href = amazonProductUrl(product.asin);
-  const base =
-    "inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-medium transition-colors";
+  const base = `inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-[background-color,color,box-shadow] duration-200 ${
+    size === "sm" ? "h-9 px-4 text-[0.84rem]" : "h-10 px-4 text-[0.9rem]"
+  }`;
 
   if (!href) {
     return (
-      <span
-        className={`${base} cursor-not-allowed border border-dashed border-line text-muted ${className}`}
-        title="Estamos verificando el enlace original de este producto."
-      >
-        <Clock size={15} strokeWidth={1.5} aria-hidden />
-        Enlace pendiente de revisión
+      <span className={`${base} cursor-not-allowed bg-subtle text-muted ${className}`} title="Estamos verificando el enlace original de este producto.">
+        <Clock size={15} strokeWidth={1.75} aria-hidden />
+        Enlace en revisión
       </span>
     );
   }
-
-  const styles =
-    variant === "solid"
-      ? "bg-ink text-ivory hover:bg-accent"
-      : "border border-ink/15 text-ink hover:border-ink hover:bg-ink hover:text-ivory";
 
   return (
     <a
       href={href}
       target="_blank"
       rel={amazonLinkRel()}
-      className={`${base} ${styles} ${className}`}
+      className={`${base} group/btn bg-accent-soft text-accent-strong hover:bg-accent hover:text-white hover:shadow-[0_6px_16px_-8px_rgb(47_111_184_/_0.7)] ${className}`}
       aria-label={`${label}: ${product.name} (se abre en una pestaña nueva)`}
     >
       {label}
-      <ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
+      <ArrowUpRight size={16} strokeWidth={1.75} className="transition-transform duration-200 group-hover/btn:-translate-y-px group-hover/btn:translate-x-px" aria-hidden />
     </a>
   );
 }

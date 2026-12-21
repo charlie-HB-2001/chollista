@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PageIntro } from "@/components/section-heading";
+import { ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/ui";
 import { associateTag } from "@/lib/amazon";
 
 export const metadata: Metadata = {
@@ -13,11 +14,13 @@ export default function TransparenciaPage() {
 
   return (
     <>
-      <PageIntro eyebrow="Información" title="Transparencia y afiliación">
-        <p>Queremos que sepas en todo momento qué hay detrás de cada enlace y de cada precio que ves en Chollista.</p>
-      </PageIntro>
+      <PageHeader
+        icon={<ShieldCheck size={22} strokeWidth={1.75} />}
+        title="Transparencia y afiliación"
+        description="Qué hay detrás de cada enlace y de cada precio que ves en Chollista."
+      />
 
-      <article className="container-page max-w-3xl space-y-12 text-[1rem] leading-relaxed text-ink-soft [&_h2]:font-serif [&_h2]:text-[1.9rem] [&_h2]:leading-tight [&_h2]:text-ink">
+      <article className="max-w-3xl divide-y divide-line rounded-2xl border border-line bg-panel px-6 shadow-xs md:px-8 [&>section]:py-6 text-[0.95rem] leading-relaxed text-ink-soft [&_h2]:text-[1.05rem] [&_h2]:font-semibold [&_h2]:tracking-[-0.01em] [&_h2]:text-ink">
         <section>
           <h2>Enlaces a Amazon</h2>
           {isAffiliate ? (
@@ -28,7 +31,7 @@ export default function TransparenciaPage() {
                 enlaces a Amazon.es.
               </p>
               <p className="mt-3">
-                <strong className="font-medium text-ink">Como Afiliado de Amazon, obtenemos ingresos por las compras adscritas que cumplen los requisitos aplicables.</strong>{" "}
+                <strong className="font-semibold text-ink">Como Afiliado de Amazon, obtenemos ingresos por las compras adscritas que cumplen los requisitos aplicables.</strong>{" "}
                 Esto no cambia el precio que pagas.
               </p>
             </>

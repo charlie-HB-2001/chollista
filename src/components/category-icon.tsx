@@ -1,29 +1,37 @@
-import { Baby, Cpu, CookingPot, Droplets, Package, ShoppingBasket, Sparkles, Wind } from "lucide-react";
+import { BadgePercent, CookingPot, Cpu, Droplets, House, Package, Puzzle, ShoppingBasket, Sofa, Sparkles, Star } from "lucide-react";
+import type { GroupId } from "@/data/category-groups";
 import type { CategoryId } from "@/lib/types";
 
-const icons: Record<CategoryId, typeof Cpu> = {
+type Icon = typeof Cpu;
+
+const categoryIcons: Record<CategoryId, Icon> = {
   tecnologia: Cpu,
-  "limpieza-hogar": Sparkles,
+  "limpieza-hogar": Sofa,
   cocina: CookingPot,
-  belleza: Droplets,
-  "cuidado-personal": Wind,
+  belleza: Sparkles,
+  "cuidado-personal": Droplets,
   "basicos-casa": ShoppingBasket,
-  "ninos-familia": Baby,
+  "ninos-familia": Puzzle,
   otros: Package,
 };
 
-export function CategoryIcon({ id, size = 20, strokeWidth = 1.25, className }: { id: CategoryId; size?: number; strokeWidth?: number; className?: string }) {
-  const Icon = icons[id];
-  return <Icon size={size} strokeWidth={strokeWidth} className={className} aria-hidden />;
+export const groupIcons: Record<GroupId, Icon> = {
+  tecnologia: Cpu,
+  hogar: Sofa,
+  cocina: CookingPot,
+  belleza: Sparkles,
+  "cuidado-personal": Droplets,
+  "ninos-familia": Puzzle,
+};
+
+export const sectionIcons = { inicio: House, favoritos: Star, chollos: BadgePercent };
+
+export function CategoryIcon({ id, size = 18, strokeWidth = 1.75, className }: { id: CategoryId; size?: number; strokeWidth?: number; className?: string }) {
+  const I = categoryIcons[id];
+  return <I size={size} strokeWidth={strokeWidth} className={className} aria-hidden />;
 }
 
-export const categoryTone: Record<CategoryId, string> = {
-  tecnologia: "bg-tone-2",
-  "limpieza-hogar": "bg-tone-3",
-  cocina: "bg-tone-1",
-  belleza: "bg-tone-4",
-  "cuidado-personal": "bg-tone-5",
-  "basicos-casa": "bg-tone-6",
-  "ninos-familia": "bg-tone-7",
-  otros: "bg-tone-8",
-};
+export function GroupIcon({ id, size = 18, strokeWidth = 1.75, className }: { id: GroupId; size?: number; strokeWidth?: number; className?: string }) {
+  const I = groupIcons[id];
+  return <I size={size} strokeWidth={strokeWidth} className={className} aria-hidden />;
+}

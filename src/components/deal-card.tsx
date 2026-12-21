@@ -1,77 +1,70 @@
-import { Check } from "lucide-react";
-import { formatDate, formatPrice } from "@/lib/format";
+import { CalendarDays } from "lucide-react";
+import { formatDate } from "@/lib/format";
 import type { DealEntry } from "@/lib/repository";
 import { AmazonButton } from "./amazon-button";
+import { PriceBlock } from "./price";
 import { ProductVisual } from "./product-visual";
 
+const cardBase =
+  "group relative flex h-full flex-col rounded-2xl border border-line bg-panel p-2.5 shadow-xs transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-line-strong hover:shadow-hover";
+
 export function DealCard({ deal }: { deal: DealEntry }) {
-  const { product, category, pricing, rating } = deal;
-  const verified = pricing.verifiedAt !== null;
-  const hasPrice = pricing.price !== null;
-
+  const { product, category, pricing } = deal;
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-card transition-shadow duration-300 hover:shadow-card-hover">
-      <ProductVisual product={product} aspect="aspect-[16/9] sm:aspect-[16/11]">
-        {pricing.discountPercent !== null && (
-          <span className="absolute right-4 top-4 rounded-full bg-ink px-3 py-1.5 text-[0.8rem] font-medium tabular-nums tracking-tight text-ivory">
-            −{pricing.discountPercent} %
-          </span>
-        )}
+    <article id={deal.id} className={cardBase}>
+      <ProductVisual product={product} className="aspect-[16/10]">
+        <span className="absolute left-2.5 top-2.5 rounded-full border border-line bg-panel/90 px-2.5 py-1 text-[0.72rem] font-medium text-ink-soft backdrop-blur">
+          {category.name}
+        </span>
       </ProductVisual>
-
-      <div className="flex flex-1 flex-col p-5 md:p-6">
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent">{category.name}</span>
-          <time dateTime={deal.publishedAt} className="text-muted">
-            {formatDate(deal.publishedAt)}
-          </time>
-        </div>
-
-        <h3 className="mt-4 font-serif text-[1.5rem] leading-tight text-ink">{deal.headline}</h3>
-        <p className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">{deal.summary}</p>
-
-        <ul className="mt-4 space-y-1.5 text-[0.85rem] text-ink-soft">
-          {deal.highlights.slice(0, 3).map((h) => (
-            <li key={h} className="flex gap-2">
-              <Check size={15} strokeWidth={1.75} className="mt-0.5 shrink-0 text-accent" aria-hidden />
-              {h}
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-auto pt-6">
-          {hasPrice && (
-            <div className="mb-4 border-t border-line pt-4">
-              <div className="flex items-baseline gap-3">
-                <span className="text-[1.6rem] font-medium tabular-nums tracking-tight text-ink">
-                  {formatPrice(pricing.price!)}
-                </span>
-                {pricing.previousPrice !== null && (
-                  <span className="text-sm tabular-nums text-muted line-through decoration-muted/60">
-                    {formatPrice(pricing.previousPrice)}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                {verified ? (
-                  <>Precio comprobado el {formatDate(pricing.verifiedAt!)}.</>
-                ) : (
-                  <>
-                    Precio de referencia del {formatDate(pricing.observedAt)}, pendiente de actualizar.
-                    Consulta el precio actual en Amazon.
-                  </>
-                )}
-              </p>
-              {rating && rating.verifiedAt && (
-                <p className="mt-1 text-xs text-muted">
-                  Valoración {rating.value.toLocaleString("es-ES")}/5 ({rating.count.toLocaleString("es-ES")} opiniones)
-                </p>
-              )}
-            </div>
-          )}
-          <AmazonButton product={product} label="Ver oferta en Amazon" className="w-full" />
+      <div className="flex flex-1 flex-col px-2 pb-1.5 pt-3.5">
+        <h3 className="text-[0.98rem] font-semibold leading-snug tracking-[-0.01em]">{deal.headline}</h3>
+        <p className="mt-1 line-clamp-2 text-[0.86rem] leading-relaxed text-muted">{deal.summary}</p>
+        <div className="mt-auto pt-4">
+          <PriceBlock pricing={pricing} />
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+            <time dateTime={deal.publishedAt} className="inline-flex items-center gap-1.5 text-[0.78rem] text-muted">
+              <CalendarDays size={14} strokeWidth={1.75} aria-hidden />
+              {formatDate(deal.publishedAt)}
+            </time>
+            <AmazonButton product={product} label="Ver oferta" size="sm" />
+          </div>
         </div>
       </div>
     </article>
   );
 }
+
+export function DealRow({ deal }: { deal: DealEntry }) {
+  const { product, category, pricing } = deal;
+  return (
+    <article
+      id={deal.id}
+      className="group grid grid-cols-[4.5rem_1fr] items-center gap-x-4 gap-y-3 px-3 py-3 transition-colors duration-150 hover:bg-accent-softer md:grid-cols-[4.5rem_minmax(0,1fr)_8rem_6.5rem_14rem_auto] md:px-4"
+    >
+      <ProductVisual product={product} compact className="aspect-square w-[4.5rem]" />
+      <div className="min-w-0">
+        <h3 className="truncate text-[0.95rem] font-semibold tracking-[-0.01em]">{deal.headline}</h3>
+        <p className="mt-0.5 line-clamp-1 text-[0.84rem] text-muted">{deal.summary}</p>
+        <p className="mt-1 text-[0.76rem] text-muted md:hidden">
+          {category.name} · {formatDate(deal.publishedAt)}
+        </p>
+      </div>
+      <span className="hidden text-[0.85rem] text-ink-soft md:block">{category.name}</span>
+      <time dateTime={deal.publishedAt} className="tabular hidden text-[0.85rem] text-ink-soft md:block">
+        {formatDate(deal.publishedAt)}
+      </time>
+      <div className="col-span-2 flex items-center justify-between gap-3 md:col-span-1 md:block">
+        <PriceBlock pricing={pricing} />
+        <div className="md:hidden">
+          <AmazonButton product={product} label="Ver oferta" size="sm" />
+        </div>
+      </div>
+      <div className="hidden md:block">
+        <AmazonButton product={product} label="Ver oferta" size="sm" />
+      </div>
+    </article>
+  );
+}
+
+export { cardBase };

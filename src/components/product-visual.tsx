@@ -1,43 +1,46 @@
 import Image from "next/image";
 import type { Product } from "@/lib/types";
-import { categoryById } from "@/data/categories";
-import { CategoryIcon, categoryTone } from "./category-icon";
-
-const categoryName = Object.fromEntries(Object.entries(categoryById).map(([k, v]) => [k, v.name]));
+import { CategoryIcon } from "./category-icon";
 
 /**
- * Imagen del producto. Si aún no hay imagen autorizada (API de Amazon o SiteStripe),
- * muestra una composición tipográfica sobria en lugar de una foto.
+ * Marco de imagen del producto. Mientras no haya una imagen autorizada
+ * (API de Amazon o SiteStripe) muestra el icono de su categoría y la marca.
  */
 export function ProductVisual({
   product,
-  aspect = "aspect-[16/10] sm:aspect-[4/3]",
-  sizes = "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw",
+  className = "aspect-[4/3]",
+  sizes = "(min-width: 1280px) 22vw, (min-width: 768px) 33vw, 100vw",
+  compact = false,
   children,
 }: {
   product: Product;
-  aspect?: string;
+  className?: string;
   sizes?: string;
+  compact?: boolean;
   children?: React.ReactNode;
 }) {
   return (
-    <div className={`relative overflow-hidden ${aspect} ${categoryTone[product.categoryId]}`}>
+    <div className={`relative overflow-hidden rounded-xl border border-line/70 bg-gradient-to-b from-[#f7f9fd] to-[#eef3fa] ${className}`}>
       {product.image ? (
         <Image
           src={product.image.src}
           alt={product.image.alt}
           fill
           sizes={sizes}
-          className="object-contain p-6 mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.03]"
+          className="object-contain p-4 mix-blend-multiply transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
+      ) : compact ? (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <CategoryIcon id={product.categoryId} size={22} strokeWidth={1.5} className="text-accent/80" />
+        </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center p-6">
-          <CategoryIcon id={product.categoryId} size={20} className="absolute left-5 top-5 text-ink/40" />
-          <div aria-hidden className="absolute inset-x-10 top-1/2 h-px -translate-y-[2.4rem] bg-ink/10" />
-          <div aria-hidden className="absolute inset-x-10 top-1/2 h-px translate-y-[2.4rem] bg-ink/10" />
-          <p className="text-center font-serif text-[2.1rem] italic leading-none tracking-[-0.01em] text-ink/70 transition-transform duration-500 group-hover:scale-[1.03]">
-            {product.brand ?? categoryName[product.categoryId]}
-          </p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4">
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-line bg-panel text-accent shadow-xs transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:scale-105">
+            <CategoryIcon id={product.categoryId} size={28} strokeWidth={1.4} />
+          </span>
+          {product.brand && (
+            <span className="max-w-full truncate text-[0.72rem] font-medium uppercase tracking-[0.12em] text-muted">{product.brand}</span>
+          )}
         </div>
       )}
       {children}

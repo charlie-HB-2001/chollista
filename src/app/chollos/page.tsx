@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { BadgePercent } from "lucide-react";
 import { DealsExplorer } from "@/components/deals-explorer";
 import { JsonLd } from "@/components/json-ld";
-import { PageIntro } from "@/components/section-heading";
-import { categoryById, dealFilterCategories } from "@/data/categories";
+import { PageHeader } from "@/components/ui";
+import { DealsFromUrl } from "@/components/url-params";
 import { amazonProductUrl } from "@/lib/amazon";
-import { buildSearchText } from "@/lib/deal-filters";
 import { getDeals } from "@/lib/repository";
+import { withDealFilterFields } from "@/lib/search-index";
 
 export const metadata: Metadata = {
   title: "Chollos de Amazon España: ofertas seleccionadas",
@@ -16,22 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default function ChollosPage() {
-  const deals = getDeals().map((d) => ({
-    ...d,
-    searchText: buildSearchText([
-      d.headline,
-      d.product.name,
-      d.product.brand,
-      d.product.description,
-      d.summary,
-      ...d.highlights,
-      ...(d.product.keywords ?? []),
-      d.category.name,
-    ]),
-    price: d.pricing.price,
-    discountPercent: d.pricing.discountPercent,
-  }));
-  const categories = dealFilterCategories.map((id) => categoryById[id]);
+  const deals = getDeals().map(withDealFilterFields);
 
   return (
     <>
@@ -49,15 +36,14 @@ export default function ChollosPage() {
           })),
         }}
       />
-      <PageIntro eyebrow="Chollos" title="Chollos de Amazon">
-        <p>
-          Ofertas puntuales seleccionadas a mano. Busca, filtra y ordena; el precio final es siempre el que muestre Amazon
-          en el momento de la compra.
-        </p>
-      </PageIntro>
-      <div className="container-page">
-        <DealsExplorer deals={deals} categories={categories} />
-      </div>
+      <PageHeader
+        icon={<BadgePercent size={22} strokeWidth={1.75} />}
+        title="Chollos"
+        description="Ofertas puntuales seleccionadas a mano. El precio final es siempre el que muestre Amazon al comprar."
+      />
+      <Suspense fallback={<DealsExplorer deals={deals} />}>
+        <DealsFromUrl deals={deals} />
+      </Suspense>
     </>
   );
 }

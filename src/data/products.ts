@@ -156,9 +156,7 @@ const raw: P[] = [
     keywords: ["juego de mesa", "familia", "cartas"] },
 
   // ——— Solo en Chollos ———
-  { id: "p-little-live-pets-mango", slug: "little-live-pets-monito-mango", name: "Monito interactivo Mango", brand: "Little Live Pets", categoryId: "ninos-familia", asin: null,
-    linkStatus: "pending_review", status: "pending_review",
-    reviewNotes: "El enlace corto original no redirige a una ficha de amazon.es (diciembre de 2026). Falta identificar el ASIN exacto.",
+  { id: "p-little-live-pets-mango", slug: "little-live-pets-monito-mango", name: "Monito interactivo Mango", brand: "Little Live Pets", categoryId: "ninos-familia", asin: "B0CPMDY8GL",
     description: "Mono de peluche interactivo con sonidos y gestos: mueve la boca, se chupa el dedo y se cuelga de manos y pies.",
     keywords: ["mono", "peluche", "interactivo", "juguete", "navidad", "regalo"] },
   { id: "p-mizon-crema-colageno", slug: "mizon-crema-facial-colageno", name: "Crema facial con colágeno", brand: "MIZON", categoryId: "belleza", asin: "B07TXV26WD",

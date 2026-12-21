@@ -6,9 +6,10 @@ Web de favoritos y chollos de Amazon España. Next.js (App Router) + TypeScript 
 
 | Ruta | Contenido |
 |---|---|
-| `/` | Presentación, accesos a Favoritos y Chollos, selección de favoritos y últimos chollos |
-| `/favoritos` | 43 productos en 7 categorías, con índice fijo de categorías |
-| `/chollos` | Chollos con buscador, filtro por categoría, orden y descuento mínimo (combinables) |
+| `/` | Inicio: accesos rápidos, categorías, últimos chollos y favoritos destacados |
+| `/favoritos` | Catálogo de 43 productos con buscador, categorías y vista de cuadrícula o lista. Acepta `?q=` y `?categoria=` |
+| `/chollos` | Chollos con buscador, categorías, precio, descuento, orden y vista de cuadrícula o lista. Acepta `?q=` y `?categoria=` |
+| `/categoria/[slug]` | Chollos y favoritos de una categoría (tecnologia, hogar, cocina, belleza, cuidado-personal, ninos-familia) |
 | `/sobre-nosotros` | Quiénes somos y cómo elegimos |
 | `/transparencia` | Transparencia y afiliación (cambia sola al configurar tu etiqueta de afiliado) |
 | `/sitemap.xml`, `/robots.txt` | Generados automáticamente |
@@ -23,6 +24,10 @@ npm run dev        # http://localhost:3000
 ```
 
 Otros comandos: `npm run build` (compilación de producción), `npm start`, `npm test` (pruebas), `npm run lint`.
+
+## Interfaz
+
+Estilo de aplicación web: barra superior con buscador global (atajo `/` o Ctrl/⌘+K, resultados al instante y navegación con teclado), menú lateral de secciones y categorías, y en móvil barra inferior con cajón de categorías. «Hogar» agrupa las categorías «Limpieza y hogar» y «Básicos de casa» (ver `src/data/category-groups.ts`).
 
 ## Configuración
 
