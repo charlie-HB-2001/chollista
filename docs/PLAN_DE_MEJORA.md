@@ -2,6 +2,19 @@
 
 Auditoría del 21 de diciembre de 2026 sobre el commit `fde0f8d` (rama `main`). Solo diagnóstico: no se ha cambiado diseño, datos, enlaces ni migraciones.
 
+## Seguimiento
+
+**Fase 1, 21 de diciembre de 2026** (rama `fase-1-confianza`). El resto del documento describe el estado anterior a estos cambios.
+
+| Punto | Estado |
+|---|---|
+| A1 | Resuelto con un sistema de verificación, en lugar de ocultar los descuentos (decisión de Carlos). Ver «Verificación» en el README |
+| A2 | Textos reescritos. Falta confirmar el permiso de la creadora |
+| A3 | Páginas `/aviso-legal` y `/privacidad` creadas. Faltan los datos del titular, que se definen en Vercel |
+| A5 | Herramienta lista en `/verificar`. Falta comprobar los 45 enlaces y los 3 precios |
+
+Antes de activar la etiqueta de afiliado hay que resolver los precios: las políticas de Amazon citadas en A1 no contemplan los precios anotados a mano.
+
 ## 1. Resumen del estado actual
 
 La base es sana y se puede evolucionar sin rehacerla. El proyecto instala, compila y pasa sus 18 pruebas, sin errores de JavaScript ni desbordes horizontales en las páginas revisadas.
@@ -149,6 +162,7 @@ Lo positivo: un anónimo no pudo insertar categorías ni leer los enlaces de afi
 - **B7.** No hay imagen para compartir en redes ni cabeceras de seguridad propias; Vercel solo añade HSTS.
 
 - **B8.** En local, una categoría inexistente (`/categoria/zz1`) responde 200 en la primera petición y 404 después. En Vercel devolvió 404 desde la primera, así que hoy no afecta a la web publicada. La página 404 combina `noindex` con un `index, follow` heredado.
+- **B9.** En `/chollos` y `/favoritos`, lo que se escribe en el buscador antes de que la página termine de cargar puede perderse.
 
 No se han detectado dependencias innecesarias.
 
