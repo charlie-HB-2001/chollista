@@ -21,7 +21,7 @@ Lo que frena el proyecto no es el código, sino el contenido:
 | `npm test` | 18 de 18 |
 | `npm run lint` | Sin avisos |
 | `npm run typecheck` | **Falla con 3 errores en un clon limpio**; pasa después de compilar (M1) |
-| Navegador (Chrome, 360, 768, 1024 y 1440 px, 10 direcciones) | Sin errores de JavaScript ni desborde horizontal |
+| Navegador, en local y en la web publicada (Chrome, 360, 768, 1024 y 1440 px, 10 direcciones) | Sin errores de JavaScript ni desborde horizontal |
 | Enlaces internos | 24 destinos correctos |
 | Accesibilidad (axe) | Contraste insuficiente en todas las páginas y dos fallos de encabezados |
 | Migración SQL | Se aplica en un PostgreSQL 16 local vacío, con `auth.uid()` simulado |
@@ -31,7 +31,6 @@ Lo que frena el proyecto no es el código, sino el contenido:
 - **Fichas de Amazon.** Los 45 enlaces tienen formato correcto y sus ASIN coinciden con la lista de trabajo, pero no se ha comprobado que cada ficha exista ni que su título coincida. Hay que hacerlo a mano.
 - **Supabase real.** No hay proyecto conectado ni credenciales, y la migración no se ha ejecutado en Supabase.
 - **Etiqueta de afiliado real.** Solo hay pruebas unitarias con una etiqueta ficticia.
-- **Web publicada.** Se leyeron la portada, `/transparencia` y el sitemap, y coinciden con el código. Las pruebas de navegador se hicieron en local con la compilación de producción.
 - **Dispositivos físicos, Safari y Firefox**, y mediciones de rendimiento (Lighthouse).
 
 ## 2. Arquitectura y tecnologías
@@ -118,17 +117,15 @@ La Tapo C200 aparece en Favoritos y en Chollos, por eso hay 45 productos y 46 pu
 
 **M3. Datos internos llegan al navegador.** `/chollos` incluye en su HTML `sourceReference` y las valoraciones sin verificar, aunque no se vean. El explorador debería recibir solo los campos que pinta.
 
-**M4. Categoría inexistente responde 200 la primera vez.** En local, `/categoria/zz1` devolvió 200 en la primera petición y 404 en la segunda; se repitió con otro nombre. El contenido es el de «no existe» y lleva `noindex`, pero coexiste con `index, follow`.
+**M4. Contraste insuficiente.** `--color-muted` (#6b7486) sobre el fondo da 4,38:1, y el contador del menú activo 3,28:1; el mínimo AA es 4,5:1.
 
-**M5. Contraste insuficiente.** `--color-muted` (#6b7486) sobre el fondo da 4,38:1, y el contador del menú activo 3,28:1; el mínimo AA es 4,5:1.
+**M5. Navegación con teclado incompleta.** Los desplegables de filtros anulan el contorno de foco (`ui.tsx:112`). Al abrir el cajón móvil, el foco se queda en el botón. El diálogo de búsqueda no retiene el foco.
 
-**M6. Navegación con teclado incompleta.** Los desplegables de filtros anulan el contorno de foco (`ui.tsx:112`). Al abrir el cajón móvil, el foco se queda en el botón. El diálogo de búsqueda no retiene el foco.
+**M6. Un producto en «Otros» quedaría oculto.** Esa categoría no pertenece a ningún grupo: no saldría en el menú ni en la vista inicial de Favoritos, aunque sí en el contador. Hoy no hay ninguno.
 
-**M7. Un producto en «Otros» quedaría oculto.** Esa categoría no pertenece a ningún grupo: no saldría en el menú ni en la vista inicial de Favoritos, aunque sí en el contador. Hoy no hay ninguno.
+**M7. Las pruebas impiden evolucionar los datos.** Exigen exactamente 43 favoritos y que todos los precios estén sin verificar. Fallarán con el primer producto nuevo o precio comprobado.
 
-**M8. Las pruebas impiden evolucionar los datos.** Exigen exactamente 43 favoritos y que todos los precios estén sin verificar. Fallarán con el primer producto nuevo o precio comprobado.
-
-**M9. El esquema de Supabase necesita ajustes antes de usarse.** Comprobado en local con el rol anónimo:
+**M8. El esquema de Supabase necesita ajustes antes de usarse.** Comprobado en local con el rol anónimo:
 
 - Puede leer `review_notes`, `source_reference` y productos en `pending_review`.
 - Ve un favorito publicado aunque su producto esté rechazado.
@@ -139,7 +136,7 @@ La Tapo C200 aparece en Favoritos y en Chollos, por eso hay 45 productos y 46 pu
 
 Lo positivo: un anónimo no pudo insertar categorías ni leer los enlaces de afiliado.
 
-**M10. No hay integración continua.** Nada impide publicar en Vercel un cambio con pruebas rotas.
+**M9. No hay integración continua.** Nada impide publicar en Vercel un cambio con pruebas rotas.
 
 ### Gravedad baja
 
@@ -149,7 +146,9 @@ Lo positivo: un anónimo no pudo insertar categorías ni leer los enlaces de afi
 - **B4.** Código sin uso: `getProducts`, `getFavoritesByCategory` (y `getCategories`, que solo usa esta), `nav` en `site.ts`, `dealFilterCategories`, `formatLongDate`, `formatInt` y la opción `inline` de `PriceBlock`.
 - **B5.** Duplicidades: el recuento por categoría está en `layout.tsx` y `page.tsx`; los dos exploradores repiten estructura; los favoritos importan su estilo base desde `deal-card`; `docs/enlaces.md` copia a mano lo que ya está en `products.ts`.
 - **B6.** Los puntos destacados de cada chollo (`highlights`) se buscan pero no se muestran.
-- **B7.** No hay imagen para compartir en redes ni cabeceras de seguridad configuradas en el proyecto.
+- **B7.** No hay imagen para compartir en redes ni cabeceras de seguridad propias; Vercel solo añade HSTS.
+
+- **B8.** En local, una categoría inexistente (`/categoria/zz1`) responde 200 en la primera petición y 404 después. En Vercel devolvió 404 desde la primera, así que hoy no afecta a la web publicada. La página 404 combina `noindex` con un `index, follow` heredado.
 
 No se han detectado dependencias innecesarias.
 
@@ -171,10 +170,10 @@ Cada fase va en su propia rama y termina con pruebas, lint, tipos y compilación
 | Fase | Trabajo | Resuelve | Se da por terminada cuando |
 |---|---|---|---|
 | **1. Confianza** | Presentación de precios, textos honestos, contacto y páginas legales, revisión manual de los 45 enlaces | A1, A2, A3, A5 | Ningún descuento sin verificar se muestra como real y cada enlace está `verified` o en revisión |
-| **2. Red de seguridad** | Arreglar `typecheck`, adaptar pruebas, integración continua y pruebas de navegador | M1, M8, M10 | Un clon limpio pasa todo de forma automática |
-| **3. Correcciones** | Caducidad, datos internos, 404, contraste, foco, «Otros», recuento, encabezados y limpieza | M2 a M7, B2 a B6 | axe sin fallos graves y 404 desde la primera petición |
+| **2. Red de seguridad** | Arreglar `typecheck`, adaptar pruebas, integración continua y pruebas de navegador | M1, M7, M9 | Un clon limpio pasa todo de forma automática |
+| **3. Correcciones** | Caducidad, datos internos, 404, contraste, foco, «Otros», recuento, encabezados y limpieza | M2 a M6, B2 a B6, B8 | axe sin fallos graves y 404 desde la primera petición |
 | **4. Afiliación** | Etiqueta propia, imágenes y precios de fuente autorizada | A4 | Un enlace real lleva la etiqueta y se ve el aviso |
-| **5. Supabase** | Migración de ajustes, carga, lectura y panel | M9 | Los 45 ASIN coinciden y las políticas están probadas en Supabase |
+| **5. Supabase** | Migración de ajustes, carga, lectura y panel | M8 | Los 45 ASIN coinciden y las políticas están probadas en Supabase |
 | **6. Crecimiento** | Filtros en la URL, ficha de producto, imagen social y Telegram | B1, B7 | Según el plan maestro |
 
 Las fases 1 y 2 pueden avanzar a la vez. La 4 depende de tu alta en Amazon Afiliados y la 5, de que exista un proyecto de Supabase.
