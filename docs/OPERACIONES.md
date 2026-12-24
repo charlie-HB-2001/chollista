@@ -12,9 +12,9 @@ Se definen en Vercel (Settings → Environment Variables), nunca en el repositor
 | `AMAZON_CREATORS_CREDENTIAL_ID` | Sí | Cuando Amazon dé acceso a la API |
 | `AMAZON_CREATORS_CREDENTIAL_SECRET` | Sí | Cuando Amazon dé acceso a la API |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | No: las protegen los permisos de la base de datos | Las usan el panel ([guía](PANEL.md)) y el catálogo de la web ([guía](SUPABASE.md#cómo-lee-la-web)) |
-| `AUTOMATION_DATABASE_URL` | Sí | Futura, con el webhook. Usuario con el rol `chollista_automation` |
-| `TELEGRAM_WEBHOOK_SECRET` | Sí | Futura, con el webhook |
-| `TELEGRAM_BOT_TOKEN` | Sí | Futura. Solo hace falta al configurar el bot; la web no la necesita para recibir |
+| `AUTOMATION_DATABASE_URL` | Sí | Recibir mensajes de Telegram. Usuario con el rol `chollista_automation` |
+| `TELEGRAM_WEBHOOK_SECRET` | Sí | Reconocer los avisos de Telegram |
+| `TELEGRAM_BOT_TOKEN` | Sí | Conectar y desconectar el bot desde el panel |
 
 Si una clave se filtra: revocarla donde se creó, crear otra, cambiarla en Vercel y volver a desplegar. Borrarla del repositorio no basta.
 
@@ -80,16 +80,14 @@ select channel_name, last_event_at from sources where status = 'active' and coal
 
 ## Copias de seguridad
 
-El código y el catálogo inicial están en Git, en dos repositorios. **Lo que se edita en el panel solo está en Supabase.**
+El código y el catálogo inicial están en Git, en dos repositorios. Lo que se edita en el panel se guarda en Supabase, no en Git.
 
-**Con Supabase:** los planes de pago hacen una copia diaria (7 días en Pro). El gratuito no la garantiza, y Supabase recomienda exportar por cuenta propia ([documentación](https://supabase.com/docs/guides/platform/backups)). Mientras siga en el plan gratuito no hay copia automática. Hay que:
+**Lo que hay en Supabase** se copia cada noche en un repositorio privado del propietario, `chollista-copias`, que guarda una versión por cada día con cambios. Incluye catálogo, precios, notas y auditoría, pero no las cuentas del panel ni sus contraseñas. Su README explica cómo recuperar un dato suelto o el catálogo entero, y GitHub avisa por correo si una copia falla. Se activó el 24 de diciembre de 2026, y la primera copia se restauró en una base local con los mismos datos.
 
-1. Programar una exportación diaria con `supabase db dump`, una vez para el esquema y otra con `--data-only`, guardada cifrada fuera de Supabase y del repositorio, que es público.
-2. Conservar 7 copias diarias y 4 semanales.
-3. Cada tres meses, restaurar la última en un proyecto vacío, contar productos y comparar los ASIN. Una copia que no se ha restaurado no cuenta.
+Cada tres meses, restaurar la última en un proyecto vacío, contar productos y comparar los ASIN. Una copia que no se ha restaurado no cuenta. Si se cambia la contraseña de la base de datos, hay que actualizar el secreto `SUPABASE_DB_URL` de ese repositorio.
 
 Para restaurar: proyecto nuevo, aplicar el esquema, cargar los datos, comprobar y cambiar las variables en Vercel. No restaurar encima del proyecto dañado.
 
-La copia guarda también las cuentas del panel, con sus contraseñas cifradas: trátala como un secreto.
+Las cuentas del panel se vuelven a crear a mano ([guía](PANEL.md#primera-entrada-del-propietario)).
 
 El 22 de diciembre de 2026 se probó con `supabase db dump --data-only` sobre un Supabase completo en local: copia, base vaciada, esquema aplicado, datos restaurados y catálogo, cuentas y auditoría iguales. Ese mismo día se restauró el catálogo entre dos proyectos reales, con 102 registros idénticos.
