@@ -77,6 +77,11 @@ export default function TransparenciaPage() {
             Los productos y las ofertas proceden de listas y canales dedicados a Amazon. No hemos probado todos los
             productos ni presentamos la selección como una opinión propia.
           </p>
+          <p>
+            En Favoritos, los productos con la etiqueta «Propuesto por nuestros usuarios» los añade un programa cuando alguien
+            envía un enlace de Amazon en nuestro grupo de Telegram, y los de «Visto en Telegram» salen de canales con los que
+            colaboramos. Pasan unos filtros automáticos, pero nadie los revisa antes. Solo pasan a Chollos si Amazon confirma una rebaja.
+          </p>
         </section>
 
         <section>

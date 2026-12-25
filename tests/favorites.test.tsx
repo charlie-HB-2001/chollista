@@ -9,6 +9,7 @@ import {
   defaultFavoriteFilters,
   favoriteFiltersFromParams,
   favoriteFiltersToParams,
+  favoriteSources,
   filterFavorites,
 } from "@/lib/favorite-filters";
 import { dealListing, favoriteListing, withFavorites, withOffers } from "@/lib/listing";
@@ -38,7 +39,8 @@ describe("filterFavorites", () => {
   });
 
   it("busca por marca, por producto sin tildes y por categoría", () => {
-    expect(search("anker", "tecnologia")).toEqual(["p-soundcore-p31i", "p-anker-nano-ii-65w", "p-anker-zolo-20000"]);
+    // Primero los que llevan la marca en el nombre.
+    expect(search("anker", "tecnologia")).toEqual(["p-anker-nano-ii-65w", "p-anker-zolo-20000", "p-soundcore-p31i"]);
     expect(search("CAMARA")).toEqual(["p-tapo-c200"]);
     expect(search("hogar")).toEqual(expect.arrayContaining(filterFavorites(favs, { ...all, group: "hogar" }).map((f) => f.productId)));
     expect(search("xyzxyz")).toEqual([]);
@@ -60,10 +62,25 @@ describe("filterFavorites", () => {
   });
 
   it("los filtros se escriben en la URL y se vuelven a leer", () => {
-    const f = { query: "crema", group: "belleza", sort: "name" } as const;
+    const f = { query: "crema", group: "belleza", sort: "name", source: "telegram" } as const;
     expect(favoriteFiltersFromParams(new URLSearchParams(favoriteFiltersToParams(f).toString()))).toEqual(f);
     expect(favoriteFiltersToParams(all, new URLSearchParams("q=x&orden=name&utm_source=a")).toString()).toBe("utm_source=a");
     expect(favoriteFiltersFromParams(new URLSearchParams("categoria=constructor&orden=discount"))).toEqual(all);
+  });
+});
+
+describe("origen de los favoritos", () => {
+  const mixed = favs.map((f, i) => (i < 3 ? { ...f, origin: i ? ("users" as const) : ("channel" as const) } : f));
+
+  it("separa los elegidos de los que llegan por Telegram", () => {
+    expect(filterFavorites(mixed, { ...all, source: "telegram" })).toHaveLength(3);
+    expect(filterFavorites(mixed, { ...all, source: "own" })).toHaveLength(favs.length - 3);
+  });
+
+  it("solo se ofrece si hay de los dos", () => {
+    expect(favoriteSources(mixed)).toHaveLength(3);
+    expect(favoriteSources(favs)).toEqual([]);
+    expect(favoriteSources(mixed.slice(0, 3))).toEqual([]);
   });
 });
 

@@ -15,6 +15,13 @@ describe("lectura de avisos de Telegram", () => {
     expect(result).toEqual({ kind: "post", updateId: 1, chatId: chat.id, messageId: 7, sentAt: "2026-12-20T20:53:20.000Z", text: url, links: [url], forwarded: false });
   });
 
+  it("en un canal, contestar a la pregunta del bot da nombre al producto", () => {
+    const answer = (text: string) => post({ text, entities: undefined, reply_to_message: { text: "¿Qué producto es? (ref. B07XLML2YS)" } }).links;
+    expect(answer("Botella azul")).toEqual(["https://www.amazon.es/Botella-azul/dp/B07XLML2YS"]);
+    expect(answer("¿Cuál?")).toEqual(["https://www.amazon.es/dp/B07XLML2YS"]);
+    expect(post({ text: "Hola", entities: undefined, reply_to_message: { text: "Otra cosa" } }).links).toEqual([]);
+  });
+
   it("usa la fecha de edición en las ediciones", () => {
     const result = parseTelegramUpdate({ update_id: 2, edited_channel_post: message({ edit_date: 1797800060 }) });
     expect(result).toMatchObject({ kind: "edit", messageId: 7, sentAt: "2026-12-20T20:54:20.000Z" });
@@ -25,6 +32,12 @@ describe("lectura de avisos de Telegram", () => {
     expect(post({ text: "Ver", entities: [{ type: "text_link", offset: 0, length: 3, url }] }).links).toEqual([url]);
     expect(post({ text: undefined, entities: undefined, caption: "amazon.es/dp/B07XLML2YS", caption_entities: [{ type: "url", offset: 0, length: 23 }] }).links).toEqual(["https://amazon.es/dp/B07XLML2YS"]);
     expect(post({ text: "Hola", entities: [], reply_markup: { inline_keyboard: [[{ text: "Ver", url }]] } }).links).toEqual([url]);
+  });
+
+  it("quita el carácter nulo, que la base de datos no admite, sin descolocar los enlaces", () => {
+    const result = post({ text: `a\0b ${url}`, entities: [{ type: "url", offset: 4, length: url.length }, { type: "text_link", url: `${url}\0` }] });
+    expect(result.text).toBe(`ab ${url}`);
+    expect(result.links).toEqual([url]);
   });
 
   it("limita el texto y el número de enlaces", () => {
@@ -40,7 +53,7 @@ describe("lectura de avisos de Telegram", () => {
     expect(member("kicked")).toMatchObject({ kind: "membership", isMember: false });
   });
 
-  it("ignora grupos, chats privados y datos mal formados", () => {
+  it("ignora chats privados, publicaciones que no son de un canal y datos mal formados", () => {
     const ignored = [
       null, "texto", [], {}, { update_id: "1", channel_post: message() },
       { update_id: 1, message: message() },

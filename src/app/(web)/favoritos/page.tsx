@@ -8,6 +8,7 @@ import { FavoritesFromUrl } from "@/components/url-params";
 import { publicProductUrl } from "@/lib/amazon";
 import { withOffers } from "@/lib/listing";
 import { getDeals, getFavorites } from "@/lib/repository";
+import { openGraph } from "@/lib/site";
 import { withFavoriteFilterFields } from "@/lib/search-index";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
   description:
     "Selección estable de productos de Amazon España: tecnología, hogar, cocina, belleza, cuidado personal y familia.",
   alternates: { canonical: "/favoritos" },
-  openGraph: { title: "Favoritos · Chollista", url: "/favoritos" },
+  openGraph: openGraph({ title: "Favoritos", path: "/favoritos" }),
 };
 
 export default async function FavoritosPage() {
@@ -29,7 +30,7 @@ export default async function FavoritosPage() {
           "@type": "ItemList",
           name: "Favoritos de Chollista",
           numberOfItems: items.length,
-          itemListElement: items.map((f, i) => ({
+          itemListElement: items.slice(0, 100).map((f, i) => ({
             "@type": "ListItem",
             position: i + 1,
             name: f.product.brand ? `${f.product.brand} ${f.product.name}` : f.product.name,
@@ -39,7 +40,7 @@ export default async function FavoritosPage() {
       />
       <PageHeader
         title="Favoritos"
-        description="Una selección estable de productos de Amazon España, organizada por categorías. No depende de que estén en oferta: para eso está Chollos."
+        description="Una selección estable de productos de Amazon España, organizada por categorías. No depende de que estén en oferta: para eso está Chollos. Lo que proponen nuestros usuarios va señalado."
       />
       <AffiliateNote />
       <Suspense fallback={<FavoritesExplorer items={items} />}>

@@ -1,29 +1,44 @@
 import { revalidateTag } from "next/cache";
 import { after } from "next/server";
 import { CATALOG_TAG } from "@/lib/catalog/public";
+import { sendReply } from "@/lib/telegram/bot";
 import { telegramConfig } from "@/lib/telegram/config";
 import { processPending } from "@/lib/telegram/process";
 import { openQueue, type Queue } from "@/lib/telegram/queue";
+import type { Reply } from "@/lib/telegram/replies";
 import { receiveUpdate } from "@/lib/telegram/webhook";
 
 let queue: Queue | null = null;
 
-/** Dirección a la que Telegram envía los mensajes de los canales. Ver docs/AUTOMATIZACION.md. */
+const refreshCatalog = () => revalidateTag(CATALOG_TAG, { expire: 0 });
+
+/** Dirección a la que Telegram envía los mensajes de canales y grupos. Ver docs/AUTOMATIZACION.md. */
 export async function POST(request: Request): Promise<Response> {
-  const { webhookSecret, databaseUrl } = telegramConfig();
+  const { botToken, webhookSecret, databaseUrl } = telegramConfig();
   if (!webhookSecret || !databaseUrl) return new Response(null, { status: 404 });
+  const getQueue = () => (queue ??= openQueue(databaseUrl));
+  const reply: Reply = async (to, text, ask) => {
+    const problem = await sendReply(to, text, ask);
+    if (!problem) return;
+    console.error(`[telegram] No se ha podido contestar: ${problem}`);
+    // Que no se pueda anotar tampoco debe hacer que Telegram repita el aviso.
+    await getQueue().logError(`El bot no ha podido contestar: ${problem}`).catch(() => {});
+  };
   return receiveUpdate(request, {
     secret: webhookSecret,
-    queue: () => (queue ??= openQueue(databaseUrl)),
+    queue: getQueue,
     onPending: (q) =>
       after(async () => {
         try {
-          await processPending(q);
+          await processPending(q, { reply, onPublished: refreshCatalog });
         } catch (e) {
           // El mensaje ya está guardado: se analizará con el siguiente aviso.
           console.error(`[telegram] Análisis pendiente: ${e instanceof Error ? e.message : "error desconocido"}`);
         }
       }),
-    onRetired: () => revalidateTag(CATALOG_TAG, { expire: 0 }),
+    onRetired: refreshCatalog,
+    onPublished: refreshCatalog,
+    botId: Number.parseInt(botToken ?? "", 10) || null,
+    reply,
   });
 }

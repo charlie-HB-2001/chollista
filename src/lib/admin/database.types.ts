@@ -355,6 +355,7 @@ export type Database = {
           editorial_note: string | null;
           featured: boolean;
           id: string;
+          origin: string;
           product_id: string;
           published_at: string | null;
           sort_order: number;
@@ -369,6 +370,7 @@ export type Database = {
           editorial_note?: string | null;
           featured?: boolean;
           id?: string;
+          origin?: string;
           product_id: string;
           published_at?: string | null;
           sort_order?: number;
@@ -382,6 +384,7 @@ export type Database = {
           editorial_note?: string | null;
           featured?: boolean;
           id?: string;
+          origin?: string;
           product_id?: string;
           published_at?: string | null;
           sort_order?: number;
@@ -622,8 +625,10 @@ export type Database = {
           creator_id: string | null;
           external_chat_id: number;
           id: string;
+          kind: string;
           last_event_at: string | null;
           platform: string;
+          replies: boolean;
           status: Database["public"]["Enums"]["source_status"];
         };
         ComputedFields: never;
@@ -635,8 +640,10 @@ export type Database = {
           creator_id?: string | null;
           external_chat_id: number;
           id?: string;
+          kind?: string;
           last_event_at?: string | null;
           platform?: string;
+          replies?: boolean;
           status?: Database["public"]["Enums"]["source_status"];
         };
         Update: {
@@ -647,8 +654,10 @@ export type Database = {
           creator_id?: string | null;
           external_chat_id?: number;
           id?: string;
+          kind?: string;
           last_event_at?: string | null;
           platform?: string;
+          replies?: boolean;
           status?: Database["public"]["Enums"]["source_status"];
         };
         Relationships: [

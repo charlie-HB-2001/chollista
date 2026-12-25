@@ -1,11 +1,13 @@
 /**
  * Cola de mensajes en Supabase. Usa un usuario propio que no puede leer ni escribir
- * tablas: solo ejecutar las funciones de supabase/migrations/0003 y 0006.
+ * tablas: solo ejecutar las funciones de supabase/migrations/0003, 0006 y 0007.
  */
 import "server-only";
 import postgres from "postgres";
 import type { Product } from "../types";
-import type { BotMembership, ChannelPost } from "./update";
+import type { GroupOutcome, GroupProduct } from "./group";
+import type { ReplyTarget } from "./replies";
+import type { BotMembership, ChannelPost, GroupMessage, GroupMove } from "./update";
 
 export type IngestResult = "recorded" | "updated" | "unchanged" | "outdated" | "duplicate" | "unauthorized";
 
@@ -20,13 +22,31 @@ export interface ClaimedPost {
 
 export type ReviewProduct = Pick<Product, "id" | "asin" | "status" | "linkStatus">;
 
+export interface ChannelResult {
+  outcome: "published" | "existing" | "needs_name" | "blocked" | "limit" | "outdated" | "manual";
+  slug: string | null;
+  name: string | null;
+  /** Mensaje al que hay que contestar; null si el canal no quiere respuestas. */
+  replyTo: ReplyTarget | null;
+}
+
 export interface Queue {
+  /** Lanza un error si no se puede conectar o si faltan funciones o permisos. No escribe nada. */
+  check(): Promise<void>;
   membership(m: BotMembership): Promise<string>;
   ingest(p: ChannelPost): Promise<IngestResult>;
   claim(limit: number): Promise<ClaimedPost[]>;
   products(asins: string[]): Promise<ReviewProduct[]>;
   sendToReview(post: ClaimedPost, asin: string | null, reasons: string[]): Promise<void>;
   retry(post: ClaimedPost, error: string): Promise<void>;
+  /** Descarta el mensaje: no da nada que publicar. */
+  skip(post: ClaimedPost, reasons: string[]): Promise<void>;
+  publishChannelProduct(post: ClaimedPost, p: GroupProduct): Promise<ChannelResult>;
+  /** Anota un fallo donde el propietario lo ve: Automatizaciones, en el panel. */
+  logError(message: string): Promise<void>;
+  moveGroup(m: GroupMove): Promise<void>;
+  groupIsActive(chatId: number): Promise<boolean>;
+  publishGroupProduct(m: GroupMessage, p: GroupProduct): Promise<{ outcome: GroupOutcome; slug: string | null; name: string | null }>;
 }
 
 const isLocal = (url: string) => /@(localhost|127\.0\.0\.1)[:/]/.test(url);
@@ -35,8 +55,21 @@ const isLocal = (url: string) => /@(localhost|127\.0\.0\.1)[:/]/.test(url);
 export function openQueue(databaseUrl: string): Queue {
   const sql = postgres(databaseUrl, { max: 1, prepare: false, idle_timeout: 10, connect_timeout: 10, ssl: isLocal(databaseUrl) ? false : "require", onnotice: () => {} });
   return {
+    async check() {
+      const [row] = await sql`
+        select bool_and(has_function_privilege(f, 'execute')) as allowed
+        from unnest(array[
+          'public.ingest_channel_post(bigint, bigint, bigint, text, timestamptz, text, text[], boolean)',
+          'public.claim_source_posts(integer)',
+          'public.products_for_review(text[])',
+          'public.publish_group_product(bigint, bigint, bigint, text, text, text, text)'
+        ]) as f`;
+      if (!row.allowed) throw Object.assign(new Error("Faltan permisos"), { code: "42501" });
+    },
     async membership(m) {
-      const [row] = await sql`select public.record_bot_membership(${m.chatId}::bigint, ${m.channelName}, ${m.isMember}) as result`;
+      const [row] = m.isGroup
+        ? await sql`select public.record_bot_group(${m.chatId}::bigint, ${m.channelName}, ${m.isMember}) as result`
+        : await sql`select public.record_bot_membership(${m.chatId}::bigint, ${m.channelName}, ${m.isMember}) as result`;
       return row.result;
     },
     async ingest(p) {
@@ -58,6 +91,32 @@ export function openQueue(databaseUrl: string): Queue {
     },
     async retry(post, error) {
       await sql`select public.retry_source_post(${post.id}::uuid, ${post.revision}::int, ${error})`;
+    },
+    async skip(post, reasons) {
+      await sql`select public.skip_source_post(${post.id}::uuid, ${post.revision}::int, ${reasons}::text[])`;
+    },
+    async publishChannelProduct(post, p) {
+      const [row] = await sql`
+        select outcome, product_slug, product_name, chat_id, message_id
+        from public.publish_channel_product(${post.id}::uuid, ${post.revision}::int, ${p.asin}, ${p.name}::text, ${p.slug}::text, ${p.categoryId})`;
+      const replyTo = row.chat_id === null ? null : { chatId: Number(row.chat_id), messageId: Number(row.message_id) };
+      return { outcome: row.outcome, slug: row.product_slug, name: row.product_name, replyTo };
+    },
+    async logError(message) {
+      await sql`select public.log_automation('telegram', 'error', ${message})`;
+    },
+    async moveGroup(m) {
+      await sql`select public.move_bot_group(${m.from}::bigint, ${m.to}::bigint)`;
+    },
+    async groupIsActive(chatId) {
+      const [row] = await sql`select public.group_is_active(${chatId}::bigint) as active`;
+      return row.active;
+    },
+    async publishGroupProduct(m, p) {
+      const [row] = await sql`
+        select outcome, product_slug, product_name
+        from public.publish_group_product(${m.updateId}::bigint, ${m.chatId}::bigint, ${m.messageId}::bigint, ${p.asin}, ${p.name}::text, ${p.slug}::text, ${p.categoryId})`;
+      return { outcome: row.outcome, slug: row.product_slug, name: row.product_name };
     },
   };
 }

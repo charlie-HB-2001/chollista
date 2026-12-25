@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { createContext, startTransition, useActionState, useContext, useId, useState } from "react";
 import type { ActionState } from "@/lib/admin/forms";
 import { buttonClass } from "../button";
@@ -17,9 +18,30 @@ export function FormMessage({ state }: { state: ActionState | null }) {
   );
 }
 
+/**
+ * Si se corta la conexión, la acción lanza un error y Next.js cambiaría la página por la de
+ * error, con lo escrito perdido. Aquí se convierte en un aviso dentro del formulario.
+ */
+export function keepOnFailure(action: FormAction): FormAction {
+  return async (state, form) => {
+    try {
+      return await action(state, form);
+    } catch (e) {
+      unstable_rethrow(e); // las redirecciones también llegan como errores
+      console.error(e);
+      return {
+        ok: false,
+        message: unstable_isUnrecognizedActionError(e)
+          ? "La web se ha actualizado mientras tenías esta página abierta. Copia lo que has escrito y recárgala."
+          : "No ha llegado la respuesta. Lo que has escrito sigue aquí: comprueba la conexión y, antes de repetirlo, mira si se había guardado.",
+      };
+    }
+  };
+}
+
 /** Formulario del panel. Conserva lo escrito si el servidor lo rechaza y no se puede enviar dos veces. */
 export function ActionForm({ action, hidden = {}, children, className = "flex flex-col gap-4", label }: { action: FormAction; hidden?: Record<string, string | number>; children: React.ReactNode; className?: string; label?: string }) {
-  const [state, dispatch, pending] = useActionState(action, null);
+  const [state, dispatch, pending] = useActionState(keepOnFailure(action), null);
   return (
     <form
       aria-label={label}
@@ -98,17 +120,27 @@ export interface Option {
   label: string;
 }
 
-export function SelectField({ name, label, hint, className, options, defaultValue, placeholder }: FieldProps & { options: Option[]; defaultValue?: string; placeholder?: string }) {
+/** Con `suggested`, esas opciones salen arriba, en un grupo con ese título. */
+export function SelectField({ name, label, hint, className, options, suggested, defaultValue, placeholder }: FieldProps & { options: Option[]; suggested?: { label: string; options: Option[] }; defaultValue?: string; placeholder?: string }) {
   const { error, attributes } = useField(name, hint);
+  const items = (list: Option[]) =>
+    list.map((o) => (
+      <option key={o.value} value={o.value}>
+        {o.label}
+      </option>
+    ));
   return (
     <Frame id={attributes.id} label={label} hint={hint} error={error} className={className}>
       <select defaultValue={defaultValue ?? (placeholder === undefined ? undefined : "")} {...attributes} className={`h-11 md:h-10 ${control} ${border(error)}`}>
         {placeholder !== undefined && <option value="">{placeholder}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
+        {suggested && suggested.options.length > 0 ? (
+          <>
+            <optgroup label={suggested.label}>{items(suggested.options)}</optgroup>
+            <optgroup label="Todos">{items(options.filter((o) => !suggested.options.some((s) => s.value === o.value)))}</optgroup>
+          </>
+        ) : (
+          items(options)
+        )}
       </select>
     </Frame>
   );
@@ -134,11 +166,11 @@ export function CheckField({ name, label, hint, defaultChecked }: FieldProps & {
 type Variant = Parameters<typeof buttonClass>[0];
 
 /** Botón de envío. Con `intent` indica al servidor cuál de las opciones se ha elegido. */
-export function SubmitButton({ children, intent, ...style }: { children: React.ReactNode; intent?: string } & NonNullable<Variant>) {
+export function SubmitButton({ children, intent, busy = "Guardando…", ...style }: { children: React.ReactNode; intent?: string; /** Lo que pone mientras se espera. */ busy?: string } & NonNullable<Variant>) {
   const { pending } = useContext(FormContext);
   return (
     <button type="submit" disabled={pending} {...(intent ? { name: "intent", value: intent } : {})} className={buttonClass({ ...style, className: style.className ?? "self-start" })}>
-      {pending ? "Guardando…" : children}
+      {pending ? busy : children}
     </button>
   );
 }

@@ -13,6 +13,7 @@ import { categories as localCategories } from "@/data/categories";
 import { deals as localDeals } from "@/data/deals";
 import { favorites as localFavorites } from "@/data/favorites";
 import { products as localProducts } from "@/data/products";
+import { allRows } from "@/lib/all-rows";
 import { supabaseConfig } from "@/lib/admin/config";
 import type { Database } from "@/lib/admin/database.types";
 import type { Category, CategoryId, DealPublication, DealStatus, FavoritePublication, Product, ProductImage, PublicProduct } from "@/lib/types";
@@ -61,7 +62,7 @@ export interface PublicRows {
     Tables["products"]["Row"],
     "id" | "app_id" | "slug" | "name" | "brand" | "description" | "category_id" | "subcategory" | "asin" | "link_status" | "image_url" | "image_alt" | "image_source" | "keywords" | "status"
   >[];
-  favorites: Pick<Tables["favorites"]["Row"], "app_id" | "product_id" | "category_id" | "editorial_note" | "featured" | "sort_order" | "status" | "published_at">[];
+  favorites: Pick<Tables["favorites"]["Row"], "app_id" | "product_id" | "category_id" | "editorial_note" | "featured" | "sort_order" | "status" | "published_at" | "origin">[];
   deals: Pick<Tables["deals"]["Row"], "app_id" | "product_id" | "category_id" | "headline" | "summary" | "highlights" | "status" | "published_at" | "valid_until">[];
 }
 
@@ -103,6 +104,7 @@ export function catalogFromRows(rows: PublicRows): Catalog {
       publishedAt: f.publishedAt,
       status: f.status,
       featured: f.featured,
+      ...((f.origin === "users" || f.origin === "channel") && { origin: f.origin }),
     })),
     deals: rows.deals.flatMap(shown).map((d) => ({
       id: d.app_id,
@@ -129,13 +131,16 @@ async function readRows(url: string, key: string): Promise<PublicRows> {
   const signal = AbortSignal.timeout(8_000);
   const [categories, products, favorites, deals] = await Promise.all([
     db.from("categories").select("id, name, description, sort_order").order("sort_order").order("id").abortSignal(signal),
-    db
-      .from("products")
-      .select("id, app_id, slug, name, brand, description, category_id, subcategory, asin, link_status, image_url, image_alt, image_source, keywords, status")
-      .order("app_id")
-      .abortSignal(signal),
-    db.from("favorites").select("app_id, product_id, category_id, editorial_note, featured, sort_order, status, published_at").order("sort_order").order("app_id").abortSignal(signal),
-    db.from("deals").select("app_id, product_id, category_id, headline, summary, highlights, status, published_at, valid_until").order("published_at", { ascending: false }).order("app_id").abortSignal(signal),
+    allRows((from, to) =>
+      db
+        .from("products")
+        .select("id, app_id, slug, name, brand, description, category_id, subcategory, asin, link_status, image_url, image_alt, image_source, keywords, status")
+        .order("app_id")
+        .range(from, to)
+        .abortSignal(signal),
+    ),
+    allRows((from, to) => db.from("favorites").select("app_id, product_id, category_id, editorial_note, featured, sort_order, status, published_at, origin").order("sort_order").order("app_id").range(from, to).abortSignal(signal)),
+    allRows((from, to) => db.from("deals").select("app_id, product_id, category_id, headline, summary, highlights, status, published_at, valid_until").order("published_at", { ascending: false }).order("app_id").range(from, to).abortSignal(signal)),
   ]);
   const error = categories.error ?? products.error ?? favorites.error ?? deals.error;
   if (error) throw new Error(`Supabase: ${error.code} ${error.message}`);

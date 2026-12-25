@@ -1,0 +1,343 @@
+import { createHmac } from "node:crypto";
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Código de 6 cifras de una aplicación de autenticación (RFC 6238). */
+function totp(secret: string): string {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const hash = createHmac("sha1", Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)))).update(counter).digest();
+  return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET!;
+const CHANNEL = { id: -1001234567890, type: "channel", title: "Canal de prueba" };
+const ASIN = "B0PRUEBA01";
+
+test.describe.configure({ mode: "serial" });
+let page: Page;
+const errors: string[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  // Un contexto propio: axe no admite las páginas sueltas.
+  page = await (await browser.newContext()).newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  // Nada sale a Amazon ni a Telegram.
+  await page.route((url) => url.hostname !== "localhost", (route) => route.abort());
+});
+test.afterEach(() => expect(errors, "errores de JavaScript en la página").toEqual([]));
+test.afterAll(() => page.context().close());
+
+// Next.js conserva oculta la página anterior: solo cuenta lo que se ve.
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
+const link = (name: string | RegExp) => page.getByRole("link", { name }).filter({ visible: true });
+const field = (label: string | RegExp) => page.getByLabel(label, { exact: true }).filter({ visible: true });
+
+const telegram = (update: object, secret = SECRET) => page.request.post("/api/telegram", { data: update, headers: { "X-Telegram-Bot-Api-Secret-Token": secret } });
+const message = (id: number, text: string, url: string) => ({
+  update_id: 100 + id,
+  channel_post: { message_id: id, chat: CHANNEL, date: Math.floor(Date.now() / 1000), text: `${text} ${url}`, entities: [{ type: "url", offset: text.length + 1, length: url.length }] },
+});
+
+test("se entra con contraseña y segundo factor", async () => {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/entrar/);
+  await field("Correo").fill(process.env.PANEL_EMAIL!);
+  await field("Contraseña").fill("incorrecta-del-todo");
+  await button("Entrar").click();
+  await expect(page.getByRole("status").filter({ hasText: /\S/ }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/entrar/);
+
+  await field("Contraseña").fill(process.env.PANEL_PASSWORD!);
+  await button("Entrar").click();
+  await expect(page).toHaveURL(/\/admin\/verificacion/);
+  // Con la contraseña sola no se ve nada del panel.
+  await page.goto("/admin/productos");
+  await expect(page).toHaveURL(/\/admin\/verificacion/);
+
+  await button("Configurar el código").click();
+  await page.getByText("No puedo escanearlo").click();
+  const secret = (await page.locator("details .font-mono").innerText()).trim();
+  await field("Código de 6 cifras").fill(totp(secret));
+  await button("Continuar").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Resumen" })).toBeVisible();
+});
+
+test("un canal no puede enviar mensajes hasta que el propietario lo autoriza", async () => {
+  expect((await telegram(message(1, "Sin clave", "https://www.amazon.es/dp/B07XLML2YS"), "otra")).status()).toBe(401);
+  const joined = { update_id: 1, my_chat_member: { chat: CHANNEL, new_chat_member: { status: "administrator" } } };
+  expect((await telegram(joined)).status()).toBe(200);
+  expect((await telegram(message(2, "Antes de autorizar", "https://www.amazon.es/dp/B07XLML2YS"))).status()).toBe(200);
+  await page.goto("/admin/revision");
+  await expect(page.getByText("No hay mensajes por revisar")).toBeVisible();
+  await page.goto("/admin/revision?estado=todos");
+  await expect(page.getByText("Todavía no ha llegado ningún mensaje")).toBeVisible();
+
+  await page.goto("/admin/fuentes");
+  await expect(page.getByText("Lista para guardar mensajes")).toBeVisible();
+  const creator = page.locator("section").filter({ has: page.getByRole("heading", { name: "Añadir un creador" }) });
+  await creator.getByLabel("Nombre").fill("Creadora de prueba");
+  await creator.getByLabel("Permiso escrito").fill("Acuerdo de prueba");
+  await creator.getByRole("button", { name: "Añadir creador" }).click();
+  await expect(page.getByText("Con permiso anotado")).toBeVisible();
+
+  await page.locator("summary").filter({ hasText: CHANNEL.title }).click();
+  const channel = page.getByRole("form", { name: `Editar ${CHANNEL.title}` });
+  await channel.getByLabel("Creador").selectOption({ label: "Creadora de prueba" });
+  await channel.getByLabel("Estado").selectOption({ label: "Autorizado" });
+  // Las pruebas siguientes recorren la revisión manual, que sigue disponible.
+  await channel.getByLabel("Publicar solo, sin revisión").uncheck();
+  await channel.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText(/Autorizado el/)).toBeVisible();
+});
+
+test("un mensaje se convierte en un producto y en un chollo que se ve en la web", async () => {
+  expect((await telegram(message(3, "Báscula de prueba hasta mañana", `https://www.amazon.es/dp/${ASIN}?tag=otra-21`))).status()).toBe(200);
+  // El análisis va después de responder a Telegram.
+  await expect(async () => {
+    await page.goto("/admin/revision");
+    await expect(page.getByText("El producto no está en el catálogo")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await link(/Báscula de prueba/).click();
+  await link(/Crea su ficha/).click();
+
+  await expect(field(/ASIN o dirección/)).toHaveValue(ASIN);
+  await field("Título").fill("Báscula inventada");
+  await field("Descripción").fill("Texto de prueba.");
+  await field("Categoría").selectOption({ index: 1 });
+  await button("Crear producto").click();
+  await expect(page.getByText("Para publicar su chollo, comprueba el enlace")).toBeVisible();
+
+  await field("Qué has comprobado").fill("Prueba automática");
+  await field(/He abierto la ficha/).check();
+  await field("Activar también el producto").check();
+  await button("Marcar como verificado").click();
+  await expect(page.getByText("Este producto ya se puede publicar")).toBeVisible();
+  await page.getByText("Este producto ya se puede publicar").getByRole("link").click();
+
+  await expect(field("Producto").locator("option:checked")).toHaveText(`Báscula inventada (${ASIN})`);
+  await field("Titular").fill("Chollo de la báscula");
+  await field("Categoría").selectOption({ index: 1 });
+  await button(/Según el mensaje/).click();
+  await button("Aprobar y publicar").click();
+  await expect(page.getByText("Aprobado", { exact: true }).filter({ visible: true })).toBeVisible();
+
+  await page.goto("/chollos");
+  const card = page.locator("article").filter({ hasText: "Chollo de la báscula" });
+  await expect(card).toContainText("Termina mañana a las 23:59");
+  const amazon = new URL((await card.getByRole("link", { name: /Ver en Amazon/ }).getAttribute("href"))!);
+  expect(amazon.pathname).toBe(`/dp/${ASIN}`);
+  expect(amazon.searchParams.get("tag")).not.toBe("otra-21");
+});
+
+test("lo que envía el grupo y lo que publica un canal van solos a Favoritos, señalados, y se pueden retirar", async () => {
+  const send = (id: number, chat: object, text: string, key: "message" | "channel_post") => {
+    const url = /https\S+/.exec(text)![0];
+    return telegram({ update_id: 500 + id, [key]: { message_id: id, chat, date: Math.floor(Date.now() / 1000), text, entities: [{ type: "url", offset: text.indexOf(url), length: url.length }], ...(key === "message" && { from: { id: 1, is_bot: false } }) } });
+  };
+  const group = { id: -500600, type: "supergroup", title: "Grupo de prueba" };
+  const channel = { id: -500700, type: "channel", title: "Canal automático" };
+  const url = "https://www.amazon.es/Botella-Termica-Inventada/dp/B0GRUPO001";
+  const ask = (id: number) => send(id, group, url, "message");
+  const path = "/producto/botella-termica-inventada-b0grupo001";
+  for (const [i, chat] of [group, channel].entries()) expect((await telegram({ update_id: 500 + i, my_chat_member: { chat, new_chat_member: { status: "administrator" } } })).status()).toBe(200);
+  expect((await ask(10)).status()).toBe(200);
+  // Se visita antes de que exista: la respuesta guardada no puede taparla después.
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Botella Termica Inventada" })).toHaveCount(0);
+
+  for (const chat of [group, channel]) {
+    await page.goto("/admin/fuentes");
+    await page.locator("summary").filter({ hasText: chat.title }).click();
+    const form = page.getByRole("form", { name: `Editar ${chat.title}` });
+    if (chat === group) await expect(form.getByLabel("Creador")).toHaveCount(0);
+    else {
+      await form.getByLabel("Creador").selectOption({ label: "Creadora de prueba" });
+      await expect(form.getByLabel("Publicar solo, sin revisión")).toBeChecked();
+    }
+    await form.getByLabel("Estado").selectOption({ label: "Autorizado" });
+    await form.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByText(/(Grupo|Canal) guardado\./)).toBeVisible();
+  }
+
+  expect((await ask(11)).status()).toBe(200);
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Botella Termica Inventada" })).toBeVisible();
+  await expect(page.getByText("Propuesto por nuestros usuarios", { exact: false }).first()).toBeVisible();
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/ficha.png` });
+  await page.waitForLoadState("networkidle");
+
+  expect((await send(12, channel, "Freidora de aire inventada por 39,99 €\nhttps://www.amazon.es/dp/B0CANAL001", "channel_post")).status()).toBe(200);
+  await expect(async () => {
+    await page.goto("/favoritos?q=inventada");
+    await expect(page.getByRole("link", { name: "Freidora de aire inventada", exact: true })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(page.getByText("Visto en Telegram", { exact: true })).toBeVisible();
+  await expect(page.getByText("Propuesto por nuestros usuarios", { exact: true })).toBeVisible();
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/favoritos.png` });
+  await page.waitForLoadState("networkidle");
+  await page.goto("/chollos?q=inventada");
+  await expect(page.getByRole("link", { name: "Freidora de aire inventada", exact: true })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+
+  // Archivarla la quita de la web, y el grupo no puede volver a publicarla.
+  await page.goto("/admin/productos?q=B0GRUPO001");
+  await link(/Botella Termica Inventada/).first().click();
+  await field("Estado").selectOption({ label: "Archivado" });
+  await button("Guardar").first().click();
+  await expect(page.getByRole("status").filter({ hasText: /guardad/i }).first()).toBeVisible();
+  expect((await ask(13)).status()).toBe(200);
+  await page.goto("/favoritos?q=termica+inventada");
+  await expect(page.getByRole("link", { name: "Botella Termica Inventada", exact: true })).toHaveCount(0);
+
+  // Desde la lista de lo llegado por Telegram se retira con un clic, y el canal tampoco puede volver a publicarlo.
+  await page.goto("/admin/favoritos?origen=telegram&orden=recientes");
+  const row = page.getByRole("listitem").filter({ hasText: "Freidora de aire inventada" });
+  await expect(row).toContainText("Visto en un canal");
+  await expect(page.getByRole("listitem").filter({ hasText: "Añadido en el panel" })).toHaveCount(0);
+  await row.getByRole("button", { name: /Desactivar/ }).click();
+  await expect(row).toContainText("Desactivado");
+  expect((await send(14, channel, "Freidora de aire inventada\nhttps://www.amazon.es/dp/B0CANAL001", "channel_post")).status()).toBe(200);
+  await page.goto("/favoritos?q=inventada");
+  await expect(page.getByRole("link", { name: "Freidora de aire inventada", exact: true })).toHaveCount(0);
+  // Que terminen las precargas del menú: si no, se cruzan con el cambio de la prueba siguiente.
+  await page.waitForLoadState("networkidle");
+});
+
+test("si la creadora marca el mensaje como agotado, el chollo deja de verse y la cola lo señala", async () => {
+  const { channel_post } = message(3, "AGOTADO Báscula de prueba", `https://www.amazon.es/dp/${ASIN}`);
+  const edit = { update_id: 200, edited_channel_post: { ...channel_post, edit_date: channel_post.date + 60 } };
+  expect((await telegram(edit)).status()).toBe(200);
+  await page.goto("/chollos");
+  await expect(page.getByRole("heading", { level: 1, name: "Chollos" })).toBeVisible();
+  await expect(page.getByText("Chollo de la báscula")).toHaveCount(0);
+
+  await expect(async () => {
+    await page.goto("/admin/revision");
+    await expect(page.getByText("Parece agotado")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await link(/AGOTADO/).click();
+  await expect(page.getByText("Parece que la oferta se ha acabado")).toBeVisible();
+  // La creadora se ha equivocado: se vuelve a publicar.
+  await field("Producto").selectOption({ label: `Báscula inventada (${ASIN})` });
+  await button("Aprobar y publicar").click();
+  await expect(page.getByText("Aprobado", { exact: true }).filter({ visible: true })).toBeVisible();
+  await page.goto("/chollos");
+  await expect(page.locator("article").filter({ hasText: "Chollo de la báscula" })).toBeVisible();
+});
+
+// El enlace no existe: al analizarlo no se averigua nada, haya o no conexión.
+test("con un enlace acortado se puede averiguar el producto y se usa al elegirlo", async () => {
+  expect((await telegram(message(4, "Otra oferta", "https://amzn.to/inventado"))).status()).toBe(200);
+  await expect(async () => {
+    await page.goto("/admin/revision");
+    await expect(link(/Otra oferta/)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await link(/Otra oferta/).click();
+  await expect(button("Averiguar a qué producto llevan")).toBeVisible();
+  // No se pulsa, porque saldría a internet: se abre la dirección a la que vuelve.
+  await page.goto(`${new URL(page.url()).pathname}?asin=${ASIN},no-es-un-asin`);
+  await expect(page.getByText(`Los enlaces acortados llevan a: ${ASIN}`)).toBeVisible();
+  await expect(field("Producto").locator("optgroup").first()).toHaveAttribute("label", "Enlazados en el mensaje");
+  await link(/Crea su ficha/).click();
+  await expect(field(/ASIN o dirección/)).toHaveValue(ASIN);
+});
+
+test("un mensaje que no es una oferta se rechaza desde la lista", async () => {
+  const { channel_post } = message(5, "Buenos días", "");
+  // El carácter nulo no se puede guardar: antes el aviso fallaba y Telegram lo repetía.
+  expect((await telegram({ update_id: 105, channel_post: { ...channel_post, text: "Buenos\u0000 días a todos", entities: [] } })).status()).toBe(200);
+  const row = page.getByRole("listitem").filter({ hasText: "Buenos días a todos", visible: true });
+  await expect(async () => {
+    await page.goto("/admin/revision");
+    await expect(row).toContainText("No tiene enlace", { timeout: 1000 });
+  }).toPass();
+  await row.getByRole("button", { name: "Rechazar" }).click();
+  await row.getByRole("button", { name: "Sí, continuar" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(link(/Otra oferta/)).toBeVisible();
+  await page.goto("/admin/revision?estado=ignored");
+  await expect(row).toContainText("Rechazado");
+  await expect(row.getByRole("button")).toHaveCount(0);
+});
+
+test("al crear un chollo se puede partir de un mensaje pegado", async () => {
+  await page.goto("/admin/chollos/nuevo");
+  await field("Mensaje o enlace").fill("Hola");
+  await button("Buscar el producto").click();
+  await expect(page.getByText("No se ha reconocido el producto").filter({ visible: true })).toBeVisible();
+
+  await field("Mensaje o enlace").fill(`¡Báscula rebajada solo hoy! amazon.es/dp/${ASIN}?tag=otra-21`);
+  await button("Buscar el producto").click();
+  await expect(field("Producto").locator("option:checked")).toHaveText(`Báscula inventada (${ASIN})`);
+  await expect(page.getByText("Ya hay un chollo publicado de este producto")).toBeVisible();
+  await button(/Según el mensaje/).click();
+  await expect(field("Termina")).toHaveValue(/T23:59$/);
+
+  await field("Mensaje o enlace").fill("https://www.amazon.es/dp/B0PRUEBA02");
+  await button("Buscar el producto").click();
+  await expect(field(/ASIN o dirección/)).toHaveValue("B0PRUEBA02");
+});
+
+test("si se corta la conexión al guardar, no se pierde lo escrito", async () => {
+  await page.goto("/admin/chollos/nuevo");
+  await field("Producto").selectOption({ label: `Báscula inventada (${ASIN})` });
+  await field("Titular").fill("Chollo sin conexión");
+  await field("Categoría").selectOption({ index: 1 });
+  await page.context().setOffline(true);
+  await button("Crear en pausa").click();
+  await expect(page.getByText("No ha llegado la respuesta").filter({ visible: true })).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(field("Titular")).toHaveValue("Chollo sin conexión");
+  // Al recuperarla, el mismo formulario se envía y lleva a la ficha del chollo.
+  await button("Crear en pausa").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Chollo sin conexión" })).toBeVisible();
+});
+
+test("una palabra muy larga no ensancha la página en el móvil", async () => {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/admin/chollos/nuevo");
+  await field("Producto").selectOption({ label: `Báscula inventada (${ASIN})` });
+  await field("Titular").fill("Larguísima".repeat(12));
+  await field("Resumen").fill("Interminable".repeat(20));
+  await field("Categoría").selectOption({ index: 1 });
+  await button("Crear en pausa").click();
+  await expect(page.getByRole("heading", { level: 1, name: /Larguísima/ })).toBeVisible();
+  for (const path of [new URL(page.url()).pathname, "/admin/chollos"]) {
+    await page.goto(path);
+    await expect(page.getByRole("main").getByText(/Larguísima/).filter({ visible: true }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(320);
+  }
+  await page.setViewportSize(size);
+});
+
+test("al retirar el chollo desaparece de la web", async () => {
+  await page.goto("/admin/chollos");
+  await link("Chollo de la báscula").click();
+  await expect(page.getByLabel("Con enlace a la ficha en Chollista")).toHaveValue(/Chollo de la báscula[\s\S]*#publicidad/);
+  await button("Retirar").click();
+  await button("Sí, continuar").click();
+  await expect(page.getByText("Retirado", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.goto("/chollos");
+  await expect(page.getByRole("heading", { level: 1, name: "Chollos" })).toBeVisible();
+  await expect(page.getByText("Chollo de la báscula")).toHaveCount(0);
+});
+
+test("las pantallas del panel cumplen las normas de accesibilidad que se pueden comprobar solas", async () => {
+  test.setTimeout(120_000);
+  const lists = ["productos", "favoritos", "chollos", "revision?estado=todos"];
+  const details: string[] = [];
+  for (const list of lists) {
+    await page.goto(`/admin/${list}`);
+    details.push((await page.getByRole("main").getByRole("listitem").getByRole("link").first().getAttribute("href"))!);
+  }
+  const others = ["", "/productos/nuevo", "/chollos/nuevo", "/categorias", "/fuentes", "/enlaces", "/automatizaciones", "/auditoria", "/accesos", "/configuracion"];
+  for (const path of [...others.map((p) => `/admin${p}`), ...lists.map((l) => `/admin/${l}`), ...details]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), path).toEqual([]);
+  }
+});

@@ -23,6 +23,13 @@ export const favoriteStatus: Labels<Enum<"publication_status">> = {
   archived: { label: "Desactivado", tone: "neutral" },
 };
 
+/** De dónde salió cada Favorito (columna `origin`). */
+export const favoriteOrigin: Record<string, string> = {
+  editorial: "Añadido en el panel",
+  users: "Propuesto en el grupo",
+  channel: "Visto en un canal",
+};
+
 export const dealStatus: Labels<Enum<"deal_status">> = {
   published: { label: "Publicado", tone: "positive" },
   pending: { label: "En pausa", tone: "neutral" },
@@ -71,8 +78,12 @@ export const reviewReason: Record<string, string> = {
   canal_con_revision_manual: "El canal exige revisión manual",
   mensaje_reenviado: "Es un mensaje reenviado",
   sin_enlace: "No tiene enlace",
-  enlace_no_reconocido: "Tiene un enlace acortado o que no es una ficha de Amazon España",
+  enlace_no_reconocido: "Tiene un enlace que no lleva a una ficha de Amazon España o que no se ha podido averiguar",
   varios_productos: "Habla de varios productos",
+  producto_sin_nombre: "No se ha podido sacar un nombre que publicar",
+  limite_diario: "Se ha alcanzado el límite de productos nuevos al día",
+  oferta_terminada: "Dice que la oferta ha terminado",
+  tema_excluido: "Es un tema que no se publica",
   producto_nuevo: "El producto no está en el catálogo",
   producto_no_activo: "El producto no está activo",
   producto_sin_verificar: "El enlace del producto no está verificado",

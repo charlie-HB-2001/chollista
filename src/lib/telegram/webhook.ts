@@ -1,5 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { explainDatabaseError } from "./diagnosis";
+import { handleGroupMessage } from "./group";
 import type { Queue } from "./queue";
+import type { Reply } from "./replies";
 import { parseTelegramUpdate } from "./update";
 
 const MAX_BODY = 256 * 1024;
@@ -29,6 +32,11 @@ export interface WebhookDeps {
   onPending: (queue: Queue) => void;
   /** Una edición ha retirado un chollo publicado: la web tiene que dejar de enseñarlo. */
   onRetired: () => void;
+  /** Número de este bot, para reconocer las respuestas a sus mensajes. */
+  botId: number | null;
+  /** Un grupo ha publicado un producto. */
+  onPublished: () => void;
+  reply: Reply;
 }
 
 /**
@@ -49,13 +57,26 @@ export async function receiveUpdate(request: Request, deps: WebhookDeps): Promis
     return reply(400);
   }
 
-  const update = parseTelegramUpdate(json);
+  const update = parseTelegramUpdate(json, deps.botId);
   if (update.kind === "ignored") return reply(200);
   // En un álbum, Telegram envía cada foto aparte y solo una lleva el texto.
   if (update.kind === "post" && !update.text.trim() && update.links.length === 0) return reply(200);
 
   try {
     const queue = deps.queue();
+    if (update.kind === "move") {
+      await queue.moveGroup(update);
+      return reply(200);
+    }
+    if (update.kind === "group") {
+      await handleGroupMessage(update, {
+        active: (id) => queue.groupIsActive(id),
+        publish: (m, p) => queue.publishGroupProduct(m, p),
+        reply: deps.reply,
+        onPublished: deps.onPublished,
+      });
+      return reply(200);
+    }
     if (update.kind === "membership") {
       await queue.membership(update);
       return reply(200);
@@ -65,7 +86,7 @@ export async function receiveUpdate(request: Request, deps: WebhookDeps): Promis
     if (result !== "unauthorized") deps.onPending(queue);
     return reply(200);
   } catch (e) {
-    console.error(`[telegram] No se ha podido guardar un aviso: ${e instanceof Error ? e.message : "error desconocido"}`);
+    console.error(`[telegram] No se ha podido guardar un aviso: ${explainDatabaseError(e)} (${e instanceof Error ? e.message : "error desconocido"})`);
     return reply(500);
   }
 }

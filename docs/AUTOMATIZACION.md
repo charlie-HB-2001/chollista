@@ -2,7 +2,7 @@
 
 **Estado: construido y sin conectar.** La web sabe recibir mensajes, guardarlos y dejarlos en la cola de revisión. Se ha probado con avisos inventados y un Supabase local, no con mensajes reales. Falta poner las claves, aplicar la migración `0006` y conectar el bot. n8n no está conectado ni hace falta para recibir.
 
-Nada se publica solo: todo mensaje espera a una persona.
+**Desde la migración `0007`, lo que llega de grupos y canales autorizados se publica solo en Favoritos si pasa los filtros: ver [GRUPO.md](GRUPO.md).** Lo que sigue describe la revisión manual, que se usa si el canal tiene desmarcado «Publicar solo, sin revisión».
 
 ## Cómo funciona
 
@@ -23,21 +23,12 @@ Nada se publica solo: todo mensaje espera a una persona.
 | Webhook | `src/app/api/telegram/route.ts` y `src/lib/telegram/webhook.ts` |
 | Análisis de lo recibido | `src/lib/telegram/process.ts` |
 | Acceso restringido a la base de datos | `src/lib/telegram/queue.ts` y `supabase/migrations/0006_telegram.sql` |
-| Conectar y desconectar el bot | `/admin/fuentes` (`src/lib/telegram/bot.ts`) |
+| Conectar, desconectar y comprobar el bot | `/admin/fuentes` (`src/lib/telegram/bot.ts` y `src/lib/telegram/diagnosis.ts`) |
 | Flujos de n8n | Sin construir |
 
-## Cuándo se podrá publicar sin revisión
+## Publicar un chollo sin revisión
 
-`reviewPost` solo devuelve `publish` si se cumple todo a la vez:
-
-- El canal está activo y el propietario le ha dado permiso para publicar solo (`auto_publish`, desactivado por defecto).
-- El mensaje no es un reenvío y todos sus enlaces son fichas de amazon.es del mismo producto.
-- El producto ya existe, está activo y su enlace está verificado.
-- Amazon ha dado un precio hace menos de 24 horas y el producto está disponible.
-
-Hoy es imposible, porque falta la API de Amazon. Además, la base de datos **no tiene ninguna función que permita publicar a la automatización**: habrá que añadirla en una migración propia cuando la revisión manual lleve un tiempo funcionando bien.
-
-Los enlaces acortados (`amzn.to`, `amzlink.to`) no se siguen: van a revisión.
+Un producto de un canal pasa solo a Chollos únicamente mientras Amazon confirme una rebaja de al menos el 10 %: ver [GRUPO.md](GRUPO.md).
 
 ## Ediciones y eliminaciones
 
@@ -79,6 +70,18 @@ La ruta `/api/telegram` de la web recibe los avisos. Sin configurar, responde 40
    - `AUTOMATION_DATABASE_URL`: la dirección «Transaction pooler» de Supabase (puerto 6543), cambiando `postgres.` por `chollista_web.` y con la contraseña anterior.
 4. Volver a desplegar y pulsar «Conectar el bot» en `/admin/fuentes`.
 5. Añadir el bot como administrador del canal. Aparece como «Sin autorizar»: hay que asignarle un creador con el permiso anotado y activarlo.
+
+Si algo falla, `/admin/fuentes` dice qué hay que corregir en «Base de datos», y el Resumen avisa al propietario. La comprobación se conecta y mira los permisos, sin escribir nada:
+
+| Lo que dice el panel | Qué hacer |
+|---|---|
+| Al usuario le falta el identificador del proyecto | En la dirección, el usuario es `chollista_web.` seguido del identificador, no solo `chollista_web` |
+| Supabase rechaza la contraseña | Ponerle otra con `alter role chollista_web password '…'` y usar esa misma en Vercel |
+| Supabase ha bloqueado la conexión | Demasiados intentos con la contraseña mala. Corregirla y esperar unos minutos |
+| Es la conexión directa | Copiar la dirección «Transaction pooler» |
+| Falta aplicar la migración 0006 | Paso 1 |
+
+Tras cambiar una variable en Vercel hay que volver a desplegar.
 
 Para cortar la recepción: «Desconectar» en esa misma pantalla, o pausar solo un canal. Si la clave del bot se filtra, `/revoke` en @BotFather y cambiarla en Vercel.
 

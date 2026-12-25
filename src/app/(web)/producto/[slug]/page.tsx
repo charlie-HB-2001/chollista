@@ -1,21 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgePercent, CalendarDays, ChevronRight, CircleHelp, Star } from "lucide-react";
+import { BadgePercent, CalendarDays, ChevronRight, CircleHelp, MessageCircle, Star } from "lucide-react";
 import { AffiliateNote } from "@/components/affiliate-note";
 import { AmazonButton } from "@/components/amazon-button";
 import { categoryTone } from "@/components/category-icon";
+import { DealEnding } from "@/components/deal-ending";
 import { FavoritePrice } from "@/components/favorite-extras";
 import { JsonLd } from "@/components/json-ld";
 import { SectionTitle } from "@/components/page-header";
 import { PriceDisplay, PriceStatusBadge } from "@/components/price-display";
+import { originLabel } from "@/components/product-card";
 import { ProductGrid } from "@/components/product-grid";
 import { ProductMedia } from "@/components/product-media";
+import { SaveButton } from "@/components/save-button";
+import { ShareButton } from "@/components/share-button";
 import { groupById, groupOf } from "@/data/category-groups";
 import { formatDate } from "@/lib/format";
 import { favoriteListing } from "@/lib/listing";
 import { getProductDetail, productSlugs } from "@/lib/product-detail";
-import { productPath, site } from "@/lib/site";
+import { openGraph, productPath, site } from "@/lib/site";
 
 // Al guardar en el panel la página se rehace entera: sin esto, el menú (usePathname) la haría fallar.
 export const instant = false;
@@ -33,7 +37,8 @@ export async function generateMetadata({ params }: PageProps<"/producto/[slug]">
     title,
     description: product.description,
     alternates: { canonical: productPath(product) },
-    openGraph: { title: `${title} · Chollista`, description: product.description, url: productPath(product) },
+    // La imagen la pone opengraph-image.tsx, en esta misma carpeta.
+    openGraph: openGraph({ title, description: product.description, path: productPath(product), ownImage: true }),
     // Son fichas breves, sin precio ni foto: de momento no se piden a los buscadores.
     robots: { index: false, follow: true },
   };
@@ -107,7 +112,7 @@ export default async function ProductPage({ params }: PageProps<"/producto/[slug
               {deal && (
                 <Fact icon={<BadgePercent {...iconProps} />}>
                   Publicado en <Link href={`/chollos?q=${encodeURIComponent(deal.headline)}`} className="font-medium text-accent-strong underline">Chollos</Link> el {formatDate(deal.publishedAt)}
-                  {deal.validUntil ? `, hasta el ${formatDate(deal.validUntil)}.` : ". No sabemos hasta cuándo dura la oferta."}
+                  {deal.validUntil ? <>. <DealEnding validUntil={deal.validUntil} /></> : ". No sabemos hasta cuándo dura la oferta."}
                 </Fact>
               )}
               {favorite && (
@@ -115,9 +120,16 @@ export default async function ProductPage({ params }: PageProps<"/producto/[slug
                   En <Link href={`/favoritos?q=${encodeURIComponent(product.name)}`} className="font-medium text-accent-strong underline">Favoritos</Link> desde el {formatDate(favorite.publishedAt)}.
                 </Fact>
               )}
+              {favorite?.origin && (
+                <Fact icon={<MessageCircle {...iconProps} />}>{originLabel[favorite.origin]}. Se ha añadido automáticamente: no es una selección nuestra ni una oferta comprobada.</Fact>
+              )}
               {!deal && !favorite && <Fact icon={<CalendarDays {...iconProps} />}>La oferta que publicamos de este producto ya ha terminado.</Fact>}
             </ul>
-            <AmazonButton product={product} variant="primary" className="mt-4 w-full sm:w-auto sm:min-w-56" />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <AmazonButton product={product} variant="primary" className="w-full sm:w-auto sm:min-w-56" />
+              <SaveButton productId={product.id} name={product.name} withText className="max-sm:flex-1" />
+              <ShareButton title={product.name} path={productPath(product)} className="max-sm:flex-1" />
+            </div>
             <p className="mt-3 text-label text-ink-soft">El precio y la disponibilidad pueden cambiar. Vale lo que indique Amazon al comprar.</p>
             <AffiliateNote className="mt-1" />
           </section>

@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { allRows } from "../all-rows";
 import { normalize } from "../format";
 import type { Db } from "./access";
 
@@ -11,6 +12,15 @@ export const PAGE_SIZE = 50;
 export async function readParams<K extends string>(params: SearchParams, ...names: K[]): Promise<Record<K, string>> {
   const all = await params;
   return Object.fromEntries(names.map((n) => [n, typeof all[n] === "string" ? all[n].trim().slice(0, 200) : ""])) as Record<K, string>;
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Mensaje de la cola desde el que se ha llegado a otra pantalla (`?mensaje=`), o null si no hay o no existe. */
+export async function linkedPost(db: Db, id: string) {
+  if (!UUID.test(id)) return null;
+  const { data } = await db.from("source_posts").select("id, text, links").eq("id", id).maybeSingle();
+  return data;
 }
 
 /** Devuelve los datos de una consulta o lanza un error que recoge la página de error del panel. */
@@ -47,6 +57,12 @@ export async function categoryOptions(db: Db) {
   return rows(await db.from("categories").select("id, name").order("sort_order")).map((c) => ({ value: c.id, label: c.name }));
 }
 
+export async function productList(db: Db) {
+  return rows(await allRows((from, to) => db.from("products").select("id, name, asin, brand, category_id, status, link_status").order("name").order("id").range(from, to)));
+}
+
+export const productOption = (p: { id: string; name: string; asin: string | null }) => ({ value: p.id, label: p.asin ? `${p.name} (${p.asin})` : p.name });
+
 export async function productOptions(db: Db) {
-  return rows(await db.from("products").select("id, name, asin").order("name")).map((p) => ({ value: p.id, label: p.asin ? `${p.name} (${p.asin})` : p.name }));
+  return (await productList(db)).map(productOption);
 }
