@@ -8,8 +8,11 @@
 import { amazonProductUrl } from "../amazon";
 import { parseAmazonUrl, type AmazonUrl } from "../catalog/validators";
 
-/** Únicos servidores a los que se pregunta. Los enlaces llegan de fuera: ampliar la lista con cuidado. */
-const HOSTS = new Set(["amzn.to", "amzn.eu", "a.co", "amzlink.to", "r.amzlink.to", "bit.ly"]);
+/**
+ * Únicos servidores a los que se pregunta. Los enlaces llegan de fuera: ampliar la lista con cuidado.
+ * link.amazon es de Amazon y redirige a amzlinks.in, que redirige a la ficha.
+ */
+const HOSTS = new Set(["amzn.to", "amzn.eu", "a.co", "link.amazon", "amzlinks.in", "amzlink.to", "r.amzlink.to", "bit.ly"]);
 const MAX_HOPS = 3;
 const MAX_LINKS = 5;
 const TIMEOUT_MS = 4000;
@@ -25,6 +28,9 @@ function shortUrl(raw: string): URL | null {
 /** Cualquier página de Amazon, también de otros países. */
 export const isAmazonHost = (raw: string): boolean => URL.canParse(raw) && /(^|\.)amazon\.[a-z.]{2,6}$/.test(new URL(raw).hostname);
 
+/** Su nombre recuerda a Amazon, pero no es suyo o no se conoce: nunca se abre, solo sirve para avisar a quien lo envía. */
+export const looksLikeAmazon = (raw: string): boolean => URL.canParse(raw) && /(^|[.-])(?:amazon|amzn|amzl)/.test(new URL(raw).hostname);
+
 export const isShortLink = (raw: string): boolean => shortUrl(raw) !== null;
 
 const asinOf = (raw: string): string | null => {
@@ -32,27 +38,38 @@ const asinOf = (raw: string): string | null => {
   return result.ok ? result.value.asin : null;
 };
 
-/** Dirección de la ficha de Amazon España a la que lleva; null si lleva a otro sitio o no responde. */
-export async function resolveShortUrl(raw: string, request: typeof fetch = fetch): Promise<string | null> {
+export type ShortTarget = { ok: true; url: string } | { ok: false; reason: "no_answer" | "elsewhere" };
+const elsewhere = { ok: false, reason: "elsewhere" } as const;
+const noAnswer = { ok: false, reason: "no_answer" } as const;
+
+/** Ficha de Amazon España a la que lleva, o por qué no se sabe: el acortador falla ahora mismo, o lleva a otro sitio. */
+export async function followShortUrl(raw: string, request: typeof fetch = fetch): Promise<ShortTarget> {
   let next = shortUrl(raw);
   for (let hop = 0; next && hop < MAX_HOPS; hop++) {
     // amzlink.to pasa por una página suya que lleva la dirección final en `btn_url`: ya no hace falta pedirla.
     const inside = next.searchParams.get("btn_url");
-    if (inside) return asinOf(inside) ? inside : null;
+    if (inside) return asinOf(inside) ? { ok: true, url: inside } : elsewhere;
     let location: string | null;
     try {
       const response = await request(next, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-      location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
       await response.body?.cancel();
+      if (response.status === 429 || response.status >= 500) return noAnswer;
+      location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     } catch {
-      return null;
+      return noAnswer;
     }
-    if (!location || !URL.canParse(location, next)) return null;
+    if (!location || !URL.canParse(location, next)) return elsewhere;
     const target = new URL(location, next).toString();
-    if (asinOf(target)) return target;
+    if (asinOf(target)) return { ok: true, url: target };
     next = shortUrl(target);
   }
-  return null;
+  return elsewhere;
+}
+
+/** Dirección de la ficha de Amazon España a la que lleva; null si lleva a otro sitio o no responde. */
+export async function resolveShortUrl(raw: string, request: typeof fetch = fetch): Promise<string | null> {
+  const target = await followShortUrl(raw, request);
+  return target.ok ? target.url : null;
 }
 
 /** ASIN de la ficha a la que lleva; null si no se puede averiguar. */
