@@ -188,6 +188,18 @@ test("lo que envía el grupo y lo que publica un canal van solos a Favoritos, se
   await expect(page.getByRole("link", { name: "Freidora de aire inventada", exact: true })).toHaveCount(0);
   await page.waitForLoadState("networkidle");
 
+  // Dos productos en un mismo mensaje del canal: se publican los dos, cada uno con su nombre.
+  const listed = ["https://www.amazon.es/dp/B0CANAL002", "https://www.amazon.es/dp/B0CANAL003"];
+  const post = `Tetera inventada de cristal\n${listed[0]}\nTostadora inventada de acero\n${listed[1]}`;
+  expect((await telegram({ update_id: 540, channel_post: { message_id: 40, chat: channel, date: Math.floor(Date.now() / 1000), text: post, entities: listed.map((u) => ({ type: "url", offset: post.indexOf(u), length: u.length })) } })).status()).toBe(200);
+  // Las fichas se abren cuando el bot las enseña, como haría quien lee el canal.
+  await expect.poll(() => sentTo(channel.id).at(-1)).toMatch(/^Ya en Chollista:\n• Tetera inventada de cristal\n[\s\S]*• Tostadora inventada de acero\n/);
+  for (const [name, slug] of [["Tetera inventada de cristal", "tetera-inventada-de-cristal-b0canal002"], ["Tostadora inventada de acero", "tostadora-inventada-de-acero-b0canal003"]]) {
+    await page.goto(`/producto/${slug}`);
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+
   // Dos productos en un mismo mensaje del grupo: se publican los dos.
   const several = ["Manta-de-sofa-inventada/dp/B0GRUPO002", "Cafetera-de-viaje-inventada/dp/B0GRUPO003"].map((p) => `https://www.amazon.es/${p}`);
   const both = several.join("\n");
@@ -208,6 +220,8 @@ test("lo que envía el grupo y lo que publica un canal van solos a Favoritos, se
   expect(sentTo(group.id).at(-1)).toMatch(/Lo último en Chollista:\n• (Manta de sofa|Cafetera de viaje) inventada/);
   await say(2, direct, "cafetera de viaje inventada");
   expect(sentTo(direct.id)).toEqual([expect.stringContaining("/producto/cafetera-de-viaje-inventada-b0grupo003")]);
+  await say(5, group, "/chollos");
+  expect(sentTo(group.id).at(-1)).toMatch(/^(Chollos activos:|Ahora mismo no hay ningún chollo activo)/);
   const answers = sentTo(group.id).length;
   await say(3, group, "/ultimos@OtroBot");
   await say(4, { ...group, id: -500601 }, "/ultimos");
@@ -736,6 +750,8 @@ test("la marca y la categoría que dice el nombre se proponen y se guardan junta
   await button("Vaciar").click();
   await field("Enlaces de Amazon").fill("https://www.amazon.es/Cecotec-Freidora-Propuesta/dp/B0MARCA001");
   await button("Preparar enlaces").click();
+  await expect(field("Marca")).toHaveValue("Cecotec");
+  await field("Marca").fill("");
   await field("Categoría").selectOption({ label: "Otros" });
   await button("Publicar en Favoritos").click();
   await expect(page.getByText("1 producto publicado en Favoritos.")).toBeVisible();
@@ -753,6 +769,44 @@ test("la marca y la categoría que dice el nombre se proponen y se guardan junta
   await page.waitForLoadState("networkidle");
 });
 
+test("lo recién publicado se completa y se manda sin volver a buscarlo", async () => {
+  await page.goto("/admin/preparar");
+  await button("Vaciar").click();
+  await field("Enlaces de Amazon").fill("https://www.amazon.es/Tefal-Sarten-Tanda/dp/B0TANDA001\nhttps://www.amazon.es/Cazo-Tanda-Acero/dp/B0TANDA002");
+  await button("Preparar enlaces").click();
+  const item = (asin: string) => page.getByRole("list", { name: "Productos" }).getByRole("listitem").filter({ hasText: asin });
+  await expect(item("B0TANDA001").getByLabel("Marca")).toHaveValue("Tefal");
+  await expect(item("B0TANDA002").getByLabel("Marca")).toHaveValue("");
+  // Una marca que no vale no publica nada.
+  await item("B0TANDA002").getByLabel("Marca").fill("https://example.com");
+  await button("Publicar en Favoritos").click();
+  await expect(item("B0TANDA002").getByText("No puede llevar enlaces")).toBeVisible();
+  await item("B0TANDA002").getByLabel("Marca").fill("Inventada");
+  await button("Publicar en Favoritos").click();
+  await expect(page.getByText("2 productos publicados en Favoritos.")).toBeVisible();
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/tanda.png`, fullPage: true });
+
+  await link("Preparar un mensaje").click();
+  await expect(page.getByRole("heading", { name: "2 productos" })).toBeVisible();
+  await expect(field("Mensaje")).toHaveValue(/Tefal Sarten Tanda[\s\S]*Cazo Tanda Acero/);
+  await page.goBack();
+  await button("Preparar enlaces").click();
+  await expect(page.getByText("Ya está en Favoritos")).toHaveCount(2);
+
+  await button("Vaciar").click();
+  await field("Enlaces de Amazon").fill("https://www.amazon.es/Jarra-Tanda-Cristal/dp/B0TANDA003");
+  await button("Preparar enlaces").click();
+  await button("Publicar en Favoritos").click();
+  await link("Completar su ficha").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Editar varios productos" })).toBeVisible();
+  const rows = page.getByRole("main").getByRole("list", { name: "Productos" }).getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await rows.getByLabel(/^Marca de/).fill("Inventada");
+  await button("Guardar").click();
+  await expect(page.getByText("1 producto guardado.")).toBeVisible();
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/tanda-fichas.png`, fullPage: true });
+});
+
 test("si se corta la conexión al guardar, no se pierde lo escrito", async () => {
   await page.goto("/admin/chollos/nuevo");
   await field("Producto").selectOption({ label: `Báscula inventada (${ASIN})` });
@@ -766,6 +820,26 @@ test("si se corta la conexión al guardar, no se pierde lo escrito", async () =>
   // Al recuperarla, el mismo formulario se envía y lleva a la ficha del chollo.
   await button("Crear en pausa").click();
   await expect(page.getByRole("heading", { level: 1, name: "Chollo sin conexión" })).toBeVisible();
+});
+
+test("las pulsaciones en «Ver en Amazon» se suman por producto y por página", async () => {
+  await page.goto("/admin/pulsaciones");
+  await expect(page.getByText("Nadie ha pulsado todavía")).toBeVisible();
+  await page.goto("/producto/tapo-c200");
+  await page.waitForLoadState("networkidle");
+  // El enlace no llega a abrirse: contaría como visita de afiliado.
+  await page.evaluate(() => document.addEventListener("click", (e) => e.preventDefault(), true));
+  const amazon = page.locator('a[data-producto="tapo-c200"]').filter({ visible: true }).first();
+  for (let i = 0; i < 2; i++) {
+    const answer = page.waitForResponse("**/api/pulsaciones");
+    await amazon.click();
+    expect((await answer).status()).toBe(204);
+  }
+  await expect(async () => {
+    await page.goto("/admin/pulsaciones");
+    await expect(page.getByRole("list", { name: "Pulsaciones por producto" }).getByRole("listitem")).toHaveText(/Tapo C200.*2 pulsaciones/, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole("list", { name: "Pulsaciones por página" }).getByRole("listitem")).toHaveText(/Fichas de producto.*2 pulsaciones/);
 });
 
 test("una palabra muy larga no ensancha la página en el móvil", async () => {
@@ -878,7 +952,7 @@ test("las pantallas del panel cumplen las normas de accesibilidad que se pueden 
     await page.goto(`/admin/${list}`);
     details.push((await page.getByRole("main").getByRole("listitem").getByRole("link").first().getAttribute("href"))!);
   }
-  const others = ["", "?dias=ayer", "/buscar", "/buscar?q=inventad", "/preparar", "/productos/nuevo", "/productos/varios", "/completar", "/favoritos/ordenar", "/mensaje?alta=hoy", "/ayuda", "/chollos/nuevo", "/categorias", "/fuentes", "/enlaces", "/automatizaciones", "/auditoria", "/accesos", "/configuracion"];
+  const others = ["", "?dias=ayer", "/buscar", "/buscar?q=inventad", "/preparar", "/productos/nuevo", "/productos/varios", "/completar", "/favoritos/ordenar", "/mensaje?alta=hoy", "/ayuda", "/chollos/nuevo", "/pulsaciones", "/categorias", "/fuentes", "/enlaces", "/automatizaciones", "/auditoria", "/accesos", "/configuracion"];
   for (const path of [...others.map((p) => `/admin${p}`), ...lists.map((l) => `/admin/${l}`), ...details]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();

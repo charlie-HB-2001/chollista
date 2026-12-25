@@ -24,6 +24,7 @@ Qué se ve en la web:
 | Favoritos | `/admin/favoritos` | Añadir, activar, desactivar, ordenar y destacar. Filtra por origen (panel, grupo o canal) y por los más recientes |
 | Ordenar Favoritos | `/admin/favoritos/ordenar` | Subir y bajar los de cada categoría y elegir cuáles pueden salir en la portada, sin escribir números |
 | Chollos | `/admin/chollos` | Crear, editar, publicar, pausar, caducar, retirar y anotar precios. El filtro «Fecha de fin» busca los publicados sin fecha, los que terminan en 24 horas y los que ya han terminado |
+| Pulsaciones | `/admin/pulsaciones` | Cuántas veces se ha pulsado «Ver en Amazon», por producto y por página |
 | Mensaje para grupos | `/admin/mensaje` | Escribir un texto con varios productos para pegarlo en un grupo o en un canal |
 | Categorías | `/admin/categorias` | Nombre, texto, orden y visibilidad |
 | Creadores y canales | `/admin/fuentes` | Permiso escrito, autorizar, pausar y revocar |
@@ -34,12 +35,23 @@ Qué se ve en la web:
 | Accesos | `/admin/accesos` | Dar o quitar acceso y cambiar el papel. Solo propietario |
 | Configuración | `/admin/configuracion` | Qué está conectado, sin valores de claves. Solo propietario |
 
+### Pulsaciones en «Ver en Amazon»
+
+Cuando alguien pulsa un enlace a Amazon, el navegador avisa a `/api/pulsaciones` del producto y de la página, y la base de datos suma una al total de ese día. No se guarda nada más: ni quién, ni la hora, ni la IP, ni lo que buscaba. La página de privacidad lo explica; si cambia lo que se guarda, hay que cambiarla también.
+
+- **Ponerlo en marcha:** aplicar `supabase/migrations/0010_pulsaciones.sql` **antes** de publicar la web. Usa la conexión del bot (`AUTOMATION_DATABASE_URL`). Sin ella no cuenta nada, y los enlaces funcionan igual.
+- **No son ventas.** Las ventas solo se ven en la cuenta de Afiliados.
+- **Es orientativo.** Cuenta también las pulsaciones propias, y no las de quien abre el enlace con el botón derecho o bloquea estos avisos. Alguien podría inflarlo a propósito.
+- Las copias de prueba de Vercel no cuentan.
+
 ### De las ofertas del día a Favoritos
 
 En «Preparar enlaces» se pegan hasta 50 enlaces de Amazon España, largos o cortos, con texto alrededor o sin él. En el ordenador también se pueden arrastrar desde la página de Amazon. El panel quita los repetidos y la etiqueta de afiliado que traigan, y pone la propia. Después se copian, uno a uno o todos, o se publican en Favoritos los marcados.
 
 - **Elige siempre una persona.** El panel no abre ni lee Amazon, ni la página de ofertas ni las fichas: la [licencia de Afiliados](https://afiliados.amazon.es/help/operating/policies) excluye los robots y las herramientas de extracción de datos, y no admite los enlaces en extensiones del navegador (requisito 5). De un enlace corto solo se lee a qué dirección lleva.
 - **Nombre:** sale de la dirección o del texto que acompaña al enlace. Si no hay ninguno que valga, se escribe. Pasa los mismos filtros que en [Telegram](GRUPO.md#filtros).
+- **Marca:** se propone si se reconoce en el nombre. Se puede corregir o dejar vacía.
+- **Después de publicar**, «Completar sus fichas» abre esos productos en «Editar varios» y «Preparar un mensaje» los lleva a «Mensaje para grupos».
 - **Sin precio ni foto**, igual que lo que llega por Telegram. No crea chollos.
 - Un producto retirado, en borrador o con el enlace sin comprobar no se publica desde aquí: se cambia en su ficha.
 - Los enlaces copiados son para la web y para los canales dados de alta en la cuenta de Afiliados.
