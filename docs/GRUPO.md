@@ -89,6 +89,12 @@ Solo alcanza a lo que ha añadido el grupo, nunca a la selección propia. Necesi
 
 De los grupos no se guarda quién escribe ni el texto de los mensajes: solo el número del aviso, para no procesarlo dos veces, y el producto. Con las órdenes de administrador se pregunta a Telegram si quien escribe administra el grupo; la respuesta tampoco se guarda.
 
+## Saber si el bot funciona
+
+`/admin/automatizaciones` enseña qué ha llegado al bot y qué ha contestado, como «Ha llegado al grupo: un enlace» y «Contestado en Telegram: Ya está en Chollista: Tetera de cristal». Si llega algo y no aparece una respuesta, el bot ha callado o ha fallado; los fallos salen en la misma lista. También se anotan «Actualizar la conexión» y el aviso de prueba.
+
+No se copia el mensaje ni lo que se busca, ni se anota la conversación entre personas ni nada de grupos sin autorizar. Hay un máximo de 300 notas al día (`src/lib/telegram/journal.ts`), porque al chat privado puede escribir cualquiera.
+
 ## Avisos de averías
 
 El bot puede escribir en privado a quienes administran los grupos autorizados cuando algo falla. **Vienen desactivados**: los enciende el propietario en `/admin/fuentes`, donde también se puede enviar uno de prueba. Necesitan la migración `0009_avisos_del_bot.sql`; sin ella, el panel lo dice y lo demás funciona igual.
@@ -104,6 +110,17 @@ El bot puede escribir en privado a quienes administran los grupos autorizados cu
 - **Cuándo se comprueba:** al llegar mensajes, como mucho cada 10 minutos, y una vez al día (`/api/telegram/revision`, programada en `vercel.json`). Si no llega ningún mensaje, una avería puede tardar hasta un día en avisarse.
 - **A quién:** se pregunta a Telegram en cada envío quién administra el grupo. No se guarda. Telegram solo deja escribir a quien ha abierto antes el chat del bot y ha pulsado «Iniciar».
 - **Lo que no puede avisar:** si se cae Vercel entero o el token del bot deja de valer, no hay quien envíe el mensaje. De la web avisa por correo la revisión diaria de GitHub.
+
+## Resumen diario
+
+Por la mañana, el bot puede escribir en el grupo lo nuevo de la web. **Viene desactivado** en todos los grupos: lo enciende y lo apaga el propietario con un botón en `/admin/fuentes`, donde también puede recibir un ejemplo por privado. Necesita la migración `0012_resumen_diario.sql`; sin ella, el panel lo dice y lo demás funciona igual.
+
+- **Qué lleva:** hasta 6 fichas de Chollista, lo más nuevo primero, y cuántas más hay. Nada de precios, descuentos ni plazos: el mensaje se queda en el grupo y no se podrían demostrar.
+- **Cuándo:** lo manda la revisión diaria, entre las 9 y las 12 de Madrid, sin sonido. Un mensaje al día como mucho.
+- **Con menos de 3 productos nuevos** no escribe: cuentan para el siguiente, hasta una semana.
+- **Si Telegram falla** al enviarlo, ese día no se repite y el motivo queda en `/admin/automatizaciones`.
+
+Los [requisitos de participación de Amazon](https://afiliados.amazon.es/help/operating/policies) (apartado 4) permiten Enlaces Especiales en mensajes directos si quien los recibe los ha pedido. El resumen no lleva ninguno, solo enlaces a Chollista, pero sigue la misma idea: va a un grupo al que cada persona entra porque quiere. Conviene decir en la descripción del grupo que el bot manda este resumen, y no añadir a nadie sin preguntarle. El mensaje empieza por «#publicidad» y lleva la declaración de Afiliado del [acuerdo](https://afiliados.amazon.es/help/operating/agreement) (apartado 5), como pide Amazon para las [redes sociales](https://afiliados.amazon.es/help/node/topic/GHQNZAU6669EZS98).
 
 ## Normas de Amazon
 

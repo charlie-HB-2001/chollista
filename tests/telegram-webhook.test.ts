@@ -32,9 +32,12 @@ function fakeQueue(extra: Partial<Queue> = {}) {
       replyTo: { chatId: -100123, messageId: 7 },
     })),
     logError: vi.fn(async () => {}),
+    logActivity: vi.fn(async () => {}),
     alertState: vi.fn(async () => ({ enabled: false, groupIds: [], stuck: 0, unknownLinks: 0 })),
     claimAlert: vi.fn(async () => false),
     reportUnknownLink: vi.fn(async () => {}),
+    dueDigests: vi.fn(async () => []),
+    claimDigest: vi.fn(async () => false),
     moveGroup: vi.fn(async () => {}),
     groupIsActive: vi.fn(async () => true),
     correctGroupProduct: vi.fn(async () => ({ outcome: "retired" as const, name: "Botella" })),
@@ -46,6 +49,7 @@ function fakeQueue(extra: Partial<Queue> = {}) {
 function send(body: unknown, { queue = fakeQueue() as Queue, secret = SECRET as string | null, headers = {} as Record<string, string> } = {}) {
   const onPending = vi.fn();
   const onRetired = vi.fn();
+  const onReceived = vi.fn();
   const reply = vi.fn(async () => {});
   const onPublished = vi.fn();
   const request = new Request("https://ejemplo.test/api/telegram", {
@@ -53,7 +57,7 @@ function send(body: unknown, { queue = fakeQueue() as Queue, secret = SECRET as 
     headers: { ...(secret === null ? {} : { "X-Telegram-Bot-Api-Secret-Token": secret }), ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-  return receiveUpdate(request, { secret: SECRET, queue: () => queue, onPending, onRetired, onPublished, reply, allowance: { left: async () => Infinity, spend: async () => {}, shouldExplain: async () => true }, botId: 99, catalog: async () => [], username: async () => "Chollista_Bot", isAdmin: async () => true }).then((r) => ({ status: r.status, onPending, onRetired, onPublished, reply, queue }));
+  return receiveUpdate(request, { secret: SECRET, queue: () => queue, onPending, onReceived, onRetired, onPublished, reply, allowance: { left: async () => Infinity, spend: async () => {}, shouldExplain: async () => true }, botId: 99, catalog: async () => [], username: async () => "Chollista_Bot", isAdmin: async () => true }).then((r) => ({ status: r.status, onPending, onReceived, onRetired, onPublished, reply, queue }));
 }
 
 describe("entrada de avisos de Telegram", () => {
@@ -66,6 +70,15 @@ describe("entrada de avisos de Telegram", () => {
       expect(status).toBe(401);
       expect(queue.ingest).not.toHaveBeenCalled();
     }
+  });
+
+  it("anota lo que llega de un grupo autorizado, y nada de los demás", async () => {
+    const message = { message_id: 7, chat: { id: -5, type: "supergroup" }, from: { id: 5, is_bot: false }, text: "/ultimos", entities: [{ type: "bot_command", offset: 0, length: 8 }] };
+    expect((await send({ update_id: 1, message })).onReceived).toHaveBeenCalledExactlyOnceWith("Ha llegado al grupo: la orden /ultimos");
+    expect((await send({ update_id: 1, message }, { queue: fakeQueue({ groupIsActive: vi.fn(async () => false) }) })).onReceived).not.toHaveBeenCalled();
+    const chat = await send({ update_id: 1, message: { ...message, text: "hola", entities: [] } });
+    expect(chat.onReceived).not.toHaveBeenCalled();
+    expect(chat.queue.groupIsActive).not.toHaveBeenCalled();
   });
 
   it("rechaza cuerpos enormes o que no son JSON", async () => {
@@ -131,7 +144,7 @@ describe("mensajes de un grupo", () => {
     const direct = await send({ update_id: 9, message: { ...order, chat: { id: 5, type: "private" }, text: "manta" } }, { queue: fakeQueue({ groupIsActive: async () => { throw new Error("sin conexión"); } }) });
     expect(direct.status).toBe(200);
     expect(direct.reply).toHaveBeenCalledOnce();
-    const fix = { ...order, text: "/quitar", reply_to_message: { from: { id: 99, is_bot: true }, text: "Ya está en Chollista: Botella\nhttps://ejemplo.test/producto/botella-b07xlml2ys" } };
+    const fix = { ...order, text: "/quitar", reply_to_message: { from: { id: 99, is_bot: true }, text: "Añadido a Chollista: Botella\nhttps://ejemplo.test/producto/botella-b07xlml2ys" } };
     const removed = await send({ update_id: 9, message: fix });
     expect(removed.queue.correctGroupProduct).toHaveBeenCalledWith(-500, { slug: "botella-b07xlml2ys", name: null, categoryId: null, retire: true });
     expect(removed.onPublished).toHaveBeenCalledOnce();
@@ -212,7 +225,7 @@ describe("análisis de los mensajes", () => {
       expect(names(queue)).toEqual([["B0CANAL001", "Freidora de aire Cecotec"], ["B0CANAL002", "Báscula de cocina digital"]]);
       expect(onPublished).toHaveBeenCalledBefore(reply);
       expect(reply).toHaveBeenCalledOnce();
-      expect(reply).toHaveBeenCalledWith({ chatId: -100123, messageId: 7 }, expect.stringMatching(/^Ya en Chollista:[^]*Freidora[^]*Báscula[^]*afiliado/), { noPreview: true });
+      expect(reply).toHaveBeenCalledWith({ chatId: -100123, messageId: 7 }, expect.stringMatching(/^Añadidos a Chollista:[^]*Freidora[^]*Báscula[^]*afiliado/), { noPreview: true });
       expect(queue.sendToReview).not.toHaveBeenCalled();
       expect(queue.publishChannelProduct).not.toHaveBeenCalled();
     });

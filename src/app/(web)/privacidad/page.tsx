@@ -43,14 +43,14 @@ export default function PrivacidadPage() {
           </p>
           <p>
             <strong>Si escribes en nuestro grupo de Telegram.</strong> Un programa lee los mensajes para encontrar enlaces de
-            Amazon y contesta con la ficha del producto. Guardamos el producto y su nombre, pero no quién lo pide ni el texto
+            Amazon y contesta con la ficha del producto. Guardamos el producto, su nombre y qué contestó el programa, para saber si funciona, pero no quién lo pide ni el texto
             del mensaje. Para que nadie agote los productos del día, contamos cuántos añade cada persona con un código
-            que sustituye a su nombre y su número, y que caduca esa medianoche. Lo que publiques en el grupo lo trata Telegram según su propia política. La base legal es el interés
+            que sustituye a su nombre y su número, y que caduca esa medianoche. Quien está en el grupo ve tu perfil de Telegram y lo que publiques, y Telegram lo trata según su propia política. La base legal es el interés
             legítimo en atender lo que se pide.
           </p>
           <p>
             <strong>Si preguntas a nuestro bot de Telegram.</strong> Un programa lee lo que le escribes solo para buscar en
-            nuestro catálogo y contestarte. No guardamos quién pregunta ni qué busca.
+            nuestro catálogo y contestarte. Anotamos que ha llegado una consulta y si se ha contestado, pero no quién pregunta ni qué busca.
           </p>
           <p>No vendemos datos, no hacemos perfiles y no tomamos decisiones automatizadas.</p>
         </section>
@@ -69,6 +69,11 @@ export default function PrivacidadPage() {
             Chollista no instala cookies propias ni de terceros para contar pulsaciones, medir visitas o mostrar publicidad. Amazon puede usar
             las suyas cuando entras en su web. Si esto cambia, lo indicaremos aquí y pediremos tu consentimiento cuando
             haga falta.
+          </p>
+          <p>
+            Los anuncios de la portada y de las guías son textos fijos que servimos nosotros: no siguen a nadie ni dependen de
+            quién los ve, y no contamos quién los mira ni quién los pulsa. Si pulsas uno de otra empresa, sales de Chollista y se
+            aplica la política de esa web.
           </p>
           <p>
             Si guardas productos en <Link href="/guardados">Guardados</Link>, la lista se queda en el almacenamiento de tu navegador para poder

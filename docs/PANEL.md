@@ -24,7 +24,7 @@ Qué se ve en la web:
 | Favoritos | `/admin/favoritos` | Añadir, activar, desactivar, ordenar y destacar. Filtra por origen (panel, grupo o canal) y por los más recientes |
 | Ordenar Favoritos | `/admin/favoritos/ordenar` | Subir y bajar los de cada categoría y elegir cuáles pueden salir en la portada, sin escribir números |
 | Chollos | `/admin/chollos` | Crear, editar, publicar, pausar, caducar, retirar y anotar precios. El filtro «Fecha de fin» busca los publicados sin fecha, los que terminan en 24 horas y los que ya han terminado |
-| Pulsaciones | `/admin/pulsaciones` | Cuántas veces se ha pulsado «Ver en Amazon», por producto y por página |
+| Pulsaciones | `/admin/pulsaciones` | Cuántas veces se ha pulsado «Ver en Amazon», por día, por producto y por página: hoy, 7 días o 30 días |
 | Mensaje para grupos | `/admin/mensaje` | Escribir un texto con varios productos para pegarlo en un grupo o en un canal |
 | Categorías | `/admin/categorias` | Nombre, texto, orden y visibilidad |
 | Creadores y canales | `/admin/fuentes` | Permiso escrito, autorizar, pausar y revocar |
@@ -39,6 +39,7 @@ Qué se ve en la web:
 
 Cuando alguien pulsa un enlace a Amazon, el navegador avisa a `/api/pulsaciones` del producto y de la página, y la base de datos suma una al total de ese día. No se guarda nada más: ni quién, ni la hora, ni la IP, ni lo que buscaba. La página de privacidad lo explica; si cambia lo que se guarda, hay que cambiarla también.
 
+- **En las fichas** se distingue si se pulsa el producto de la ficha o uno de los parecidos de debajo, sin anotar en qué ficha estaba. Una página nueva con enlaces a Amazon hay que añadirla a `src/lib/clicks.ts`: si no, no cuenta.
 - **Ponerlo en marcha:** aplicar `supabase/migrations/0010_pulsaciones.sql` **antes** de publicar la web. Usa la conexión del bot (`AUTOMATION_DATABASE_URL`). Sin ella no cuenta nada, y los enlaces funcionan igual.
 - **No son ventas.** Las ventas solo se ven en la cuenta de Afiliados.
 - **Es orientativo.** Cuenta también las pulsaciones propias, y no las de quien abre el enlace con el botón derecho o bloquea estos avisos. Alguien podría inflarlo a propósito.
@@ -51,6 +52,7 @@ En «Preparar enlaces» se pegan hasta 50 enlaces de Amazon España, largos o co
 - **Elige siempre una persona.** El panel no abre ni lee Amazon, ni la página de ofertas ni las fichas: la [licencia de Afiliados](https://afiliados.amazon.es/help/operating/policies) excluye los robots y las herramientas de extracción de datos, y no admite los enlaces en extensiones del navegador (requisito 5). De un enlace corto solo se lee a qué dirección lleva.
 - **Nombre:** sale de la dirección o del texto que acompaña al enlace. Si no hay ninguno que valga, se escribe. Pasa los mismos filtros que en [Telegram](GRUPO.md#filtros).
 - **Marca:** se propone si se reconoce en el nombre. Se puede corregir o dejar vacía.
+- **Parecidos:** si un producto nuevo tiene casi el mismo nombre que otro del catálogo o de la misma lista, lo avisa antes de publicarlo. Usa la misma comparación que «Posibles duplicados».
 - **Después de publicar**, «Completar sus fichas» abre esos productos en «Editar varios» y «Preparar un mensaje» los lleva a «Mensaje para grupos».
 - **Sin precio ni foto**, igual que lo que llega por Telegram. No crea chollos.
 - Un producto retirado, en borrador o con el enlace sin comprobar no se publica desde aquí: se cambia en su ficha.
@@ -69,7 +71,7 @@ En «Productos», «Editar varios» abre la misma lista, con los mismos filtros,
 
 ### Fichas incompletas y productos repetidos
 
-«Completar fichas» cuenta los productos sin comprobar, con la descripción automática, en «Otros», sin marca o sin palabras clave. Cada fila abre esos productos en «Editar varios». El mismo filtro, «Ficha», está en «Productos». Lo archivado y lo descartado no cuenta.
+«Completar fichas» cuenta los productos sin comprobar, con la descripción automática, en «Otros», sin marca o sin palabras clave. Cada fila abre esos productos en «Editar varios». El mismo filtro, «Ficha», está en «Productos». Lo archivado y lo descartado no cuenta. «Empieza por estas» enseña las diez incompletas con más [pulsaciones](#pulsaciones-en-ver-en-amazon) en los últimos 30 días; solo sale si hay alguna.
 
 Los posibles duplicados salen de comparar nombres, no de mirar Amazon: dos ASIN distintos con casi las mismas palabras y las mismas cifras. Decide una persona:
 

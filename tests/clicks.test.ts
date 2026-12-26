@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/pulsaciones/route";
-import { clickPage, pageLabel, totals } from "@/lib/clicks";
+import { clickPage, clicksByDay, pageLabel, totals } from "@/lib/clicks";
 
 const { query, connect } = vi.hoisted(() => {
   const query = vi.fn(async (...call: unknown[]) => call);
@@ -16,12 +16,13 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("recuento de pulsaciones", () => {
   it("anota la página de la web y nada de lo que alguien pueda escribir en la dirección", () => {
-    expect(clickPage("/")).toBe("/");
-    expect(clickPage("/producto/tapo-c200")).toBe("/producto");
-    expect(clickPage("/categoria/hogar")).toBe("/categoria/hogar");
-    expect(clickPage("/guias/irrigador-dental")).toBe("/guias/irrigador-dental");
-    expect(clickPage("/ideas-para-reyes")).toBe("/ideas-para-reyes");
-    for (const path of ["", "/guias", "/guias/mi-nombre", "/categoria/constructor", "/categoria/hogar/mas", "/chollos?q=algo", "/toString", "/admin"]) expect(clickPage(path), path).toBeNull();
+    expect(clickPage("/", "tapo-c200")).toBe("/");
+    expect(clickPage("/producto/tapo-c200", "tapo-c200")).toBe("/producto");
+    expect(clickPage("/producto/otro-producto", "tapo-c200")).toBe("/producto/otros");
+    expect(clickPage("/categoria/hogar", "tapo-c200")).toBe("/categoria/hogar");
+    expect(clickPage("/guias/irrigador-dental", "tapo-c200")).toBe("/guias/irrigador-dental");
+    expect(clickPage("/ideas-para-reyes", "tapo-c200")).toBe("/ideas-para-reyes");
+    for (const path of ["", "/guias", "/guias/mi-nombre", "/categoria/constructor", "/categoria/hogar/mas", "/chollos?q=algo", "/toString", "/admin"]) expect(clickPage(path, "tapo-c200"), path).toBeNull();
     expect(pageLabel("/categoria/hogar")).toBe("Hogar");
   });
 
@@ -29,6 +30,17 @@ describe("recuento de pulsaciones", () => {
     const rows = [{ page: "/", clicks: 1, product_id: "a" }, { page: "/chollos", clicks: 3, product_id: "b" }, { page: "/", clicks: 1, product_id: "b" }];
     expect(totals(rows, (r) => r.product_id)).toEqual([{ key: "b", clicks: 4 }, { key: "a", clicks: 1 }]);
     expect(totals(rows, (r) => r.page)).toEqual([{ key: "/chollos", clicks: 3 }, { key: "/", clicks: 2 }]);
+  });
+
+  it("cuenta por días, con los vacíos de en medio y sin los de antes de empezar", () => {
+    const row = (day: string, product_id: string, clicks: number) => ({ day, product_id, clicks, page: "/" });
+    expect(clicksByDay([row("2026-12-30", "a", 1), row("2026-12-30", "b", 2), row("2027-01-01", "a", 4)], "2027-01-02")).toEqual([
+      { day: "2027-01-02", clicks: 0, top: null },
+      { day: "2027-01-01", clicks: 4, top: "a" },
+      { day: "2026-12-31", clicks: 0, top: null },
+      { day: "2026-12-30", clicks: 3, top: "b" },
+    ]);
+    expect(clicksByDay([], "2027-01-02")).toEqual([]);
   });
 
   it("solo guarda producto y página, y solo lo que llega de la propia web", async () => {
@@ -44,6 +56,7 @@ describe("recuento de pulsaciones", () => {
     expect(await send(good)).toEqual([]);
     vi.stubEnv("AUTOMATION_DATABASE_URL", "postgres://x:y@localhost:5432/z");
     expect(await send(good)).toEqual([["tapo-c200", "/chollos"]]);
+    expect(await send({ ...good, page: "/producto/otro-producto" })).toEqual([["tapo-c200", "/producto/otros"]]);
     expect(await send(good, "cross-site")).toEqual([]);
     for (const bad of ["{", "null", {}, { slug: "tapo-c200", page: "/otra" }, { slug: 5, page: "/" }]) expect(await send(bad)).toEqual([]);
     vi.stubEnv("VERCEL_ENV", "preview");
